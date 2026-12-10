@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.1](https://github.com/almothafar-maf/skills/compare/v1.0.0...v1.0.1) (2026-12-10)
+
+
+### Bug Fixes
+
+* count only a ticket's own work as sync-jira evidence ([#2](https://github.com/almothafar-maf/skills/issues/2)) ([74968b5](https://github.com/almothafar-maf/skills/commit/74968b5b94fadefb83aa7eb1e65c59d21da5adb0))
+
 ## 1.0.0 (2026-11-26)
 
 
