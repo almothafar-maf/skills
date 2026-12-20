@@ -23,7 +23,7 @@ Leave `version`, `CHANGELOG.md` and `.release-please-manifest.json` to the relea
 
 `claude plugin validate .` and `claude plugin validate .claude-plugin/plugin.json` check the manifests.
 
-The skills set `argument-hint` and `disable-model-invocation` in their frontmatter. The [Agent Skills specification](https://agentskills.io/specification) does not define them, so a strict validator flags them, but agents such as Claude Code read them: keep them.
+The skills set `argument-hint` in their frontmatter, and `disable-model-invocation` when only a person should start them. The [Agent Skills specification](https://agentskills.io/specification) does not define either, so a strict validator flags them, but agents such as Claude Code read them: keep them.
 
 ## Writing
 

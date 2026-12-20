@@ -6,6 +6,7 @@ Agent skills by [@almothafar-maf](https://github.com/almothafar-maf), in the [Ag
 | --- | --- |
 | [`sync-jira`](docs/sync-jira.md) | Keeps a Jira project in step with a repository's GitHub work: tickets for work that needs one, Jira keys on PRs, statuses and releases that follow each ticket's PRs, and assignees that match who does the work |
 | [`review-ci`](docs/review-ci.md) | Reviews a repository's GitHub Actions pull request pipelines from its own run history, then cuts repeated, needless and queued jobs while every required check keeps reporting |
+| [`pr-evidence`](docs/pr-evidence.md) | Puts a pull request's evidence in its description: before/after screenshots of UI changes, with a video offered for motion and flows, real responses with a secret-free curl for API changes, and rendered views of the files it outputs, with no capture in git |
 
 ## Install
 
