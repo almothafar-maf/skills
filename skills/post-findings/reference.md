@@ -101,3 +101,15 @@ Fix what is wrong in form only: typos, capital letters and formatting, by the re
 `gh pr edit <pr> --repo <owner>/<repo> --title '<title>'` sets the title. For the description, save it with `gh pr view <pr> --repo <owner>/<repo> --json body --jq .body > <file>`, change only the characters to fix, keeping its line endings, and set it with `gh pr edit <pr> --repo <owner>/<repo> --body-file <file>`. Editing someone else's PR needs write access to the repository; when `gh pr edit` is refused, the fix becomes a Nit in the review body.
 
 The review body names each edit with its reason, such as `Edited the title from "Fix Null dates" to "fix: handle null dates", to match the commit style.`
+
+## Evidence
+
+The UI is what people see: components, templates, styles and screens. An API contract is what an endpoint takes and returns: request and response types, controllers, and schemas such as OpenAPI, GraphQL or protobuf.
+
+A description shows a screenshot or a video with `![`, `<img`, `<video`, or a bare `https://github.com/user-attachments/assets/` link on its own line, which GitHub renders. It shows a JSON sample in a fenced `json` block, or a JSON body in another block.
+
+The finding names what changed and what to add:
+
+```markdown
+**Minor:** This PR changes the sign-in form, but the description has no screenshots. Please add before and after screenshots, so reviewers can see the change without running it. If it helps, the `pr-evidence` skill can add them.
+```

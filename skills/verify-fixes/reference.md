@@ -16,7 +16,7 @@ Run it as `gh api graphql -f query='<document>' -f owner=<owner> -f repo=<repo> 
 query($owner: String!, $repo: String!, $pr: Int!) { repository(owner: $owner, name: $repo) { pullRequest(number: $pr) { author { login } reviewThreads(first: 100) { nodes { id isResolved isOutdated path line startLine originalLine subjectType resolvedBy { login } comments(first: 50) { nodes { author { login } body createdAt url } } } } } } }
 ```
 
-`author` is the PR's author: when it is `<me>`, it is the user's own PR. A thread's comments come oldest first: the first one's `author` shows who started it, a later one by `<me>` that the user wrote in it, and `@<me>` in a `body` after their last comment a mention they have not answered. `resolvedBy` names who resolved one. `isOutdated` means the code under it has changed since it was written: `line` is where it sits now, or null when its lines are gone, and `originalLine` where it sat then. `subjectType` `FILE` marks a file comment. A PR with more than 100 threads needs `pageInfo { hasNextPage endCursor }` and `after:` to page through them.
+`author` is the PR's author: when it is `<me>`, it is the user's own PR. A thread's comments come oldest first: the first one's `author` shows who started it, a later one by `<me>` that the user wrote in it, and `@<me>` in any `body` that someone mentioned them in it. `resolvedBy` names who resolved one. `isOutdated` means the code under it has changed since it was written: `line` is where it sits now, or null when its lines are gone, and `originalLine` where it sat then. `subjectType` `FILE` marks a file comment. A PR with more than 100 threads needs `pageInfo { hasNextPage endCursor }` and `after:` to page through them.
 
 ## Changes since the review
 

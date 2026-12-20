@@ -26,11 +26,11 @@ How to read the PR, place each comment and post the review is in [reference.md](
 Each comment opens with its label in bold, colon included: `**Critical:**`, `**Major:**`, `**Minor:**` or `**Nit:**`.
 
 - **Critical**: blocks the merge: a bug on a main path, data loss, a security hole, a broken build, or a broken contract with clients.
-- **Major**: to fix in this PR: wrong behaviour in a real case, or new logic with no test.
-- **Minor**: worth fixing, in this PR or a follow-up.
+- **Major**: to fix in this PR: wrong behaviour in a real case, new logic with no test, or a requirement of the issue that is missing or built wrong.
+- **Minor**: worth fixing, in this PR or a follow-up, such as a design choice open to debate.
 - **Nit**: optional polish, such as a name, a code comment or formatting.
 
-A finding the review left unlabelled gets the label this scale gives it, within two bounds: a judgement call, such as a possible code smell, is at most a Minor, and a requirement of the issue or spec that is missing or built wrong is at least a Major, unless the PR's description leaves it for later. A label in the user's text, replies or drafts wins.
+A finding the review left unlabelled gets the label this scale gives it; a label in the user's text, replies or drafts wins.
 
 ## 1. Collect the findings
 
@@ -88,6 +88,8 @@ Check each block against the file around it: brackets, names that exist, imports
 
 Check the PR's title and description for typos, capital letters and formatting, as [Title and description](./reference.md#title-and-description) describes. Each fix is an edit, made in step 5.
 
+Check the description for **evidence** too: screenshots when the PR changes the UI, and a JSON sample when it changes an API contract, as [Evidence](./reference.md#evidence) describes. When one is missing, add a Minor finding to the body that asks the author for it, with a hint that the `pr-evidence` skill can add it. On the user's own PR, suggest `/pr-evidence` in the report instead.
+
 The review body holds, in this order:
 
 1. `Self review.` on the user's own PR, or for an approval, its line from step 4.
@@ -97,7 +99,7 @@ The review body holds, in this order:
 
 A comment or a change request needs a body: when none of these applies, it is `A few notes inline.`
 
-**Done when** every finding to post has its text, every code block is checked, every title and description edit is planned, and the body is written.
+**Done when** every finding to post has its text, every code block is checked, every title and description edit is planned, the evidence is checked, and the body is written.
 
 ## 4. Choose the review type
 

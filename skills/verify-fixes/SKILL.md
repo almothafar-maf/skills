@@ -16,7 +16,7 @@ The queries and git commands are in [reference.md](./reference.md). It needs `gh
 
 ## Ground rules
 
-- **The user's threads**: the threads the user started, and those they are part of: they wrote in it, it makes the same point as a comment of theirs, or it **waits on them**, through a mention of them or a question to them that no later comment of theirs answers. On the user's own PR, writing in a thread is not enough, since they answer every thread there as its author, and a reviewer's question to the author is a question to them. The run verifies these threads and the findings in the bodies of the user's earlier reviews. Other threads are listed for the user as they stand, and play no part in the decision.
+- **The user's threads**: the threads the user started, and each thread they are **involved** in: they wrote in it, or someone mentioned them in it, such as to ask for their review or with `check with @<me>`. The run verifies these threads and the findings in the bodies of the user's earlier reviews. Other threads are listed for the user as they stand, and play no part in the decision.
 - **Read once**: the merge state and the checks are read once, as they stand: a check still running is reported, and the run goes on. Tests run when the text says `run tests`.
 - **Approve when clean**: a clean PR is approved without asking; anything else waits for the user's answer before it is posted.
 - **One set of rules**: labels, wording, placement, posting and questions to the user follow post-findings: its [ground rules](../post-findings/SKILL.md#ground-rules), [scale](../post-findings/SKILL.md#severity) and [comment rules](../post-findings/SKILL.md#3-write-the-comments). Thread replies follow them too.
@@ -35,13 +35,12 @@ Read each of the user's threads, leaving out those resolved by anyone but the PR
 
 | Verdict | When | Action |
 | --- | --- | --- |
-| Fixed | The head does what the comment asked, or solves the problem another way that works | Resolve it. Reply only when the author asked something or chose another fix, such as `Thanks, this way works too.` |
+| Fixed | The head does what the comment asked, or solves the problem another way that works | Resolve it. Reply only when someone asked the user something or the author chose another fix, such as `Thanks, this way works too.` |
 | Agreed | The author gave a reason that holds for keeping the code, promised a follow-up for a Minor, or answered a Nit without changing it | Resolve it, with a short reply such as `Fair point, agreed.` |
 | Accepted | A Nit with no change and no reply | Leave it as it is |
-| Asked | Someone asked the user something the head does not answer, even when the fix is in, such as which of two fixes to make, or mentioned them for their view | Draft the answer from the code and the thread, with no label, for the user to check in step 4 |
 | Not fixed | Anything else: the problem is still there with no reason that holds, or a follow-up was promised for a Critical or a Major | Reply with what is still wrong and why it matters; reopen it if the author resolved it |
 
-The actions run in the threads the user started, and on someone else's PR, in those they wrote in too; on the user's own PR, where they are the author, they resolve and reopen without replying. The user's other threads get their verdict in the report. An Asked thread gets its answer wherever it is.
+On the user's own PR, where they are the author, the actions run only in the threads they started, and without replies; their other threads get their verdict in the report.
 
 Check each finding in the bodies of the user's earlier reviews the same way: one still open becomes a new finding, and a fixed one needs nothing.
 
@@ -53,16 +52,18 @@ Read every change since the review commit, as [Changes since the review](./refer
 
 Then read the merge state and the required checks once, as [Merge state and checks](./reference.md#merge-state-and-checks) shows. A conflict with the base branch is a Major finding for the review body, and so is each failing required check, with its link.
 
+Check the description for evidence too, as post-findings' [step 3](../post-findings/SKILL.md#3-write-the-comments) does: missing screenshots or a missing JSON sample is a new finding.
+
 With `run tests`, run the tests that cover the changed files, the way the repository runs them; each failure is a finding.
 
-**Done when** every hunk since the review commit has been read, or every hunk of the PR when that commit cannot be fetched, and the merge state and every required check have a status.
+**Done when** every hunk since the review commit has been read, or every hunk of the PR when that commit cannot be fetched, the merge state and every required check have a status, and the description is checked for evidence.
 
 ## 4. Decide
 
 The PR is **clean** when every thread is Fixed, Agreed or Accepted, the new findings are at most 3 Nits, and it has no conflict and no failing required check.
 
 - **Clean**: hand post-findings the new Nits, the thread replies and actions, and `approve`, with the approval line from [its step 4](../post-findings/SKILL.md#4-choose-the-review-type) that fits. It posts without asking.
-- **Not clean**: list, numbered from 1, each thread that is asked or not fixed, with the reply planned for it, if any, and each new finding, with its label and one line on why. Below the list, unnumbered, one line each: the threads to resolve, as fixed or agreed, and the other open threads. Open and close it with the waiting line:
+- **Not clean**: list, numbered from 1, each thread that is not fixed, with the reply planned for it, if any, and each new finding, with its label and one line on why. Below the list, unnumbered, one line each: the threads to resolve, as fixed or agreed, and the other open threads. Open and close it with the waiting line:
 
   > ⏸️ **Waiting for your answer: 3 items.** Reply `post`, or name the numbers to skip or relabel, such as `post, skip 2, 1 is critical`.
 
