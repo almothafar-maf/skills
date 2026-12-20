@@ -4,18 +4,19 @@ The recipes `/pr-evidence` follows, whatever the stack. `<folder>` is the run's 
 
 ## Running both versions
 
-The after runs from the PR's head and the before from its base, each on a port of its own, with the same seed data, account and feature flags. `<head>` is the PR's `headRefOid`, or `HEAD` before the PR opens, and `<id>` is the PR's number, or before it opens, its branch with each `/` as `-`.
+The after runs from the PR's head and the before from its base, each on a port of its own, with the same seed data, account and feature flags. `<head>` is the PR's `headRefOid`, or `HEAD` before the PR opens. `<remote>` is the remote of the PR's base repository, as `git remote -v` lists it: `origin` in a clone of that repository, and usually `upstream` in a clone of a fork, since a fork has no `pull/` refs and its base branch can lag. With no such remote, it is the repository's URL, such as `https://github.com/<owner>/<repo>.git`.
 
-The before runs in a worktree, so the working tree stays as it is. `rm -rf` and `git worktree prune` first clear what an earlier run on the same PR left, whether git still lists it as a worktree or not:
+The before runs in a worktree, which leaves the working tree as it is, in a new temporary folder that no other run shares. With the PR open, the first line fetches its head, in case it is not local, as for someone else's PR:
 
 ```bash
-git fetch origin <base>
-before="${TMPDIR:-/tmp}/pr-evidence-<repo>-<id>-before"
-rm -rf "$before"; git worktree prune
-git worktree add --detach "$before" "$(git merge-base origin/<base> <head>)"
+git fetch <remote> pull/<n>/head
+git fetch <remote> <base>
+before="$(mktemp -d "${TMPDIR:-/tmp}/pr-evidence-before.XXXXXX")"
+git worktree add --detach "$before" "$(git merge-base FETCH_HEAD <head>)"
+echo "$before"
 ```
 
-The after runs in the working tree when the tree is at `<head>` and `git status --porcelain` prints nothing, so it runs only what the PR holds. Otherwise, such as for someone else's PR or a tree with uncommitted changes, it gets a worktree the same way, at `…-<id>-after` from `<head>`, after `git fetch origin pull/<n>/head` when `<head>` is not local.
+That merge base is the base commit the befores run from. The after runs in the working tree when the tree is at `<head>` and `git status --porcelain` prints nothing, so it runs only what the PR holds. Otherwise, such as for someone else's PR or a tree with uncommitted changes, it gets a worktree the same way, in a `pr-evidence-after.XXXXXX` folder, at `<head>`.
 
 Install and start each as the repository's README or scripts say. When the PR changes the database schema, give each version a database of its own, or capture every before first and migrate after. Once the captures are done, stop both and remove each worktree with `git worktree remove --force <path>`.
 
@@ -37,7 +38,7 @@ npx playwright screenshot --device "Desktop Chrome HiDPI" --viewport-size "1280,
   "<url>" "<folder>/<n>-<slug>-after.png"
 ```
 
-`--full-page` takes the whole page, and `--device "Pixel 7"`, without `--viewport-size`, a phone; an iPhone device runs WebKit, so it needs `npx playwright install webkit` first. For a page behind sign-in, save a session for each version, since one version's session rarely works on the other's port or database: run `npx playwright open --save-storage "${TMPDIR:-/tmp}/pr-evidence-<repo>-<id>-before-auth.json" "<before url>"`, sign in there with the test account and close the browser, then do the same for the after. Pass each capture `--load-storage` with its version's file, and delete both files when done, since they hold the sessions. For a state the CLI cannot reach, such as an open dialog, or to capture one element, write a short Playwright script that gets there and calls `locator.screenshot({ path })`; an agent with browser tools of its own can use those.
+`--full-page` takes the whole page, and `--device "Pixel 7"`, without `--viewport-size`, a phone; an iPhone device runs WebKit, so it needs `npx playwright install webkit` first. For a page behind sign-in, save a session for each version, since one version's session rarely works on the other's port or database. Keep them in a private folder that `mktemp -d` makes, `<auth>`, not in the evidence folder the user drags files from: run `npx playwright open --save-storage "<auth>/before.json" "<before url>"`, sign in there with the test account and close the browser, then do the same for the after. Pass each capture `--load-storage` with its version's file, and delete `<auth>` when done, since it holds the sessions. For a state the CLI cannot reach, such as an open dialog, or to capture one element, write a short Playwright script that gets there and calls `locator.screenshot({ path })`; an agent with browser tools of its own can use those.
 
 Other platforms:
 
@@ -132,10 +133,10 @@ A test account's credentials are still live, and a public repository's descripti
 
 ## Description layout
 
-A section gets only the tables it has items for. The `Captured on` line opens the first section that holds evidence, and GitHub links its short commit hash:
+A section gets only the tables it has items for. The `Captured on` line opens the first section that holds evidence, with the head commit and, when there are befores, the base commit they ran from; GitHub links each short hash:
 
 ```markdown
-Captured on <short sha>.
+Captured on <short head sha>, befores on <short base sha>.
 
 **Changed**
 
@@ -167,8 +168,8 @@ GitHub keeps attachments in its own storage, under `https://github.com/user-atta
 
 - gh turns each `![<name>](./<file>)` in the body file whose file is attached into the upload's URL, and keeps the alt text. A path is read from the body file's folder first. An `<img>` tag and a path in a code span stay as they are, and a file attached without a reference is added at the end of the description, so every attached file needs its reference.
 - A video comes back as `[<name>](<url>)` inside a table, which GitHub still plays, and as the bare URL on a line of its own.
-- A slot already uploaded keeps its URL in the body file: attach only new and re-captured files, up to 50 per command.
-- When some uploads fail, gh still updates the PR with the rest and exits non-zero. The failed slots keep their `./` paths, so run it again for those files.
+- A slot already uploaded keeps its URL in the body file: attach only new and re-captured files, up to 50 per command. gh changes the description it sends, never the body file, so a second command on the PR, for the next 50 files or a retry, is `gh pr edit` with a body file written from the PR as it is now: `gh pr view <n> --json body --jq .body > <folder>/.body.md`.
+- gh uploads the files in order and stops at the first that fails, then exits non-zero. When it printed the PR's URL, it wrote the description with the files uploaded before that one, and the rest keep their `./` paths: attach those in a second command. When it printed none, it wrote nothing, not even a new PR, so run the same command again.
 
 ### With a browser
 
