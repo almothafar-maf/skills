@@ -1,0 +1,21 @@
+# pr-evidence
+
+Puts the evidence of a pull request's change in its description: before/after screenshots or videos of UI changes, real responses with a secret-free curl for API and contract changes, and rendered views of the files it outputs. The agent follows [its SKILL.md](../skills/pr-evidence/SKILL.md).
+
+## Run it
+
+Run `/pr-evidence` on a PR's branch, alone or followed by a PR number or URL, `ui` or `api`, the URL of an app already running, or instructions such as `dark mode too`. Alone, it covers the current branch's PR and every change in it that users see or clients call. Agents also start it on their own when they open or update a PR with such a change, or when you ask for screenshots, a before/after or a sample response.
+
+It needs `gh` signed in, and the app runnable on your machine: it runs the PR's base too, from a separate worktree, for the before captures. It captures web pages with Playwright through `npx`, and uses `jq` for samples, `ffmpeg` to turn recordings into MP4, and LibreOffice and poppler to render documents off macOS, when they are installed.
+
+## What it changes
+
+It edits the PR description only, in the section the PR template keeps for evidence, such as Verification or Screenshots: a table of before and after rows for changed UI, a table of description and screenshot rows for new UI, and each API change's curl and response. It ticks the template's checkboxes that the evidence proves, and marks those that do not apply `n/a`.
+
+Captures live in `~/pr-evidence/<owner>-<repo>/<branch>/`, named after their place in the description, such as `1-save-button-before.png`, and never in the repository or on any branch. With `gh` 2.99 or later on GitHub.com or GHE.com, and push access to the repository, it uploads them itself with `gh pr edit --attach`. Otherwise it opens the folder and leaves a placeholder for each file; once you have dropped them in and replied `done`, it checks each one is in its place and ticks the boxes they settle. A later run re-captures only what new commits change, and deletes the captures nothing uses.
+
+Editing a PR someone else opened waits for your go.
+
+## Cost
+
+Most of a run goes on starting the app twice, once for the base and once for the PR, then a few seconds for each capture, which the agent opens to check. A PR with nothing to see or call ends once its diff is read.

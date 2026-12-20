@@ -1,0 +1,93 @@
+---
+name: pr-evidence
+description: "Put evidence of a pull request's change in its description: before/after screenshots or videos of UI changes, real responses with a secret-free curl for API and contract changes, and rendered views of the files it outputs. Use when opening or updating a PR that changes what users see or what clients receive, or when asked for screenshots, a before/after or a sample response."
+argument-hint: "[PR number or URL, ui, api, app URL, or instructions]"
+---
+
+# PR evidence
+
+Shows a pull request's reviewers what it changes, in its description: screenshots or videos of the UI before and after, real responses from each API it changes with the curl that got them, and the files it outputs, rendered the way their users see them. Every capture lives in one folder outside the repository, named and numbered after its place in the description, so the folder and the description always hold the same set.
+
+Text typed after `/pr-evidence` narrows or steers the run: a PR number or URL, `ui` or `api` for only that kind of change, the URL of an app already running, or instructions (`dark mode too`, `mobile only`). Without text, the scope is the current branch's PR, or the PR being opened from it, and every change in it that users can see or clients can call.
+
+How to capture, sample, render and attach is in [reference.md](./reference.md).
+
+## Items, slots and the folder
+
+An **item** is one change a reviewer should see: a screen or state that changed or is new, a response that changed or is new, or a file the code outputs. Items with files are numbered from 1, in the order the description shows them, across its tables and with no gaps. A **slot** is one row of a table in the description, and holds one file:
+
+- A changed item has two slots, a before and an after: `<n>-<slug>-before.<ext>` and `<n>-<slug>-after.<ext>`.
+- A new item has one: `<n>-<slug>.<ext>`.
+
+The slug names what the item shows, in kebab case, as in `1-save-button-before.png` or `3-checkout-flow.mp4`; a video follows every rule an image does. A slot's alt text is its file name without the extension.
+
+The files live in the **folder** `~/pr-evidence/<owner>-<repo>/<branch>/`, with each `/` in the branch name written as `-`; when the agent cannot write there, in the same path under the system temp directory, named in the report. The folder holds exactly one file per slot, and nothing in it is committed or pushed to any branch.
+
+## Ground rules
+
+- **Live**: every capture and sample comes from running the PR's code, and each before from running its base. When an API cannot run, its sample comes from a test or fixture and is labelled with that source; nothing is made up.
+- **Secret-free**: a curl carries credentials only as shell variables, such as `$TOKEN`, and no cookies. Samples and captures show test accounts and seed data, so they hold no secret and no personal data.
+- **Like for like**: a before and its after share the data, account, viewport, theme, locale and state, so the change is their only difference.
+- **Safe calls**: a request that writes data runs against a local or disposable environment.
+- **In the description**: the evidence goes in the PR description, in the section its template keeps for it, and the files reach GitHub only as attachments to that description.
+- **Confirm first**: editing a PR that someone else opened waits for the user's go. Put the plan in your reply and end the turn.
+
+## 1. Read the change
+
+Find the PR: the number or URL in the text, or else the current branch's, with `gh pr view --json number,url,body,baseRefName,headRefName,headRefOid,author`. With no PR yet, work from the branch and its base, for the body the PR will open with. Read the diff, `gh pr diff <n>`, or before the PR opens, `git diff origin/<base>...HEAD` after `git fetch origin <base>`, and list the items:
+
+- **UI**: each screen, component or state whose look or behaviour changed, or that is new. Motion, such as a transition, and a flow of several steps are videos.
+- **Contract**: each endpoint, schema, event or command whose request, response or output changed or is new, including each new error.
+- **Output**: each file the code makes that changed or is new, such as an export, a report or an email.
+
+For each item, note how to reach it: the route, the state and the data; the request; or the command. When no item is left, as for a refactor or a change to tests or CI, say so and stop.
+
+**Done when** every changed file is part of an item or marked as changing nothing a user sees or a client receives.
+
+## 2. Find where it goes
+
+Read the PR template: `pull_request_template.md` at the root, in `.github/` or in `docs/`, in any letter case, or the files of a `PULL_REQUEST_TEMPLATE/` folder in one of those places. Find each item's section in the description, or in the template when there is no PR yet: UI items go under a heading such as Screenshots, Demo or Before and after, and contract and output items under one such as Verification, Testing or How to test; one section takes both when the template has only one. Without such a section, add `## Verification` at the end. Keep the template's prompts, and replace its placeholder text, such as `N/A`.
+
+List the **evidence boxes**: the checkboxes in those sections, and any other that asks for screenshots, a recording or a sample. Then read what an earlier run left: the slots already in the description, the files in the folder, and the commit on the description's `Captured on` line.
+
+**Done when** each item has its section, each evidence box is listed, and the slots and files of any earlier run are known.
+
+## 3. Capture
+
+Capture each slot as [Screenshots and videos](./reference.md#screenshots-and-videos) shows, each after from the PR's head and each before from its base, run side by side as [Running both versions](./reference.md#running-both-versions) shows. Call each contract item as [Contract samples](./reference.md#contract-samples) shows, and render each output as [Outputs](./reference.md#outputs) shows.
+
+Reuse before capturing again. A file from an earlier run stays when nothing it shows has changed since the commit on the `Captured on` line. A file that already shows a slot, such as an image already in the description, a screenshot in the linked issue or an earlier item's after, is copied into the folder under the slot's name ([Reusing a file](./reference.md#reusing-a-file)). When running the app needs what the agent lacks, such as credentials, a device or a service it cannot reach, ask the user.
+
+**Done when** every slot has its file and every contract item its sample, and you have opened each capture and it shows its item: the change itself, not a sign-in page, a spinner or an error.
+
+## 4. Reconcile the folder
+
+Match the folder to the slots, one to one. Delete each file that fills no slot, such as an older take or the capture of an item since dropped; rename a file whose item's number or slug moved; and renumber the items to close any gap, renaming their files and labels with them. A slot whose item is gone leaves the description. Names that start with `.` are working files, not evidence.
+
+**Done when** the folder's file names are exactly the slots' file names.
+
+## 5. Write and attach
+
+Write each item into its section as [Description layout](./reference.md#description-layout) shows: changed UI as a table of before and after rows, new UI as a table of description and screenshot rows, and each contract item as its curl and response, with its output beneath it. Set the `Captured on` line to the head commit.
+
+Tick each evidence box the description now proves. Tick a box that does not apply with `n/a` and the reason after it, unless the template says what to do with one. A box that waits on the user, such as one for files they have to drop, stays unticked for the report.
+
+Attach the new and re-captured files by the first route that works ([Attaching](./reference.md#attaching)):
+
+1. **gh**: `gh` 2.99 or later, on GitHub.com or GHE.com, with push access to the repository. Write the description to `<folder>/.body.md` with each new file's slot as `![<name>](./<file>)`, then run `gh pr edit <n> --body-file <folder>/.body.md --attach <folder>/<file>`, one `--attach` per file, or `gh pr create` with the same flags when the PR opens now. gh uploads each file and puts its URL in its slot.
+2. **Browser**: an agent that drives a browser signed in to GitHub uploads each file in the description editor, in its slot.
+3. **User**: each slot holds its file name as a placeholder, such as `` `1-save-button-before.png` ``. Save the description, then open the folder for the user ([Opening the folder](./reference.md#opening-the-folder)), who drops each file on its placeholder.
+
+**Done when** the description holds every item, and every slot holds its uploaded file or its placeholder.
+
+## 6. Verify and report
+
+Re-read the description into `<folder>/.body.md`, with `gh pr view <n> --json body --jq .body`, and check every slot against the folder as [Checking the description](./reference.md#checking-the-description) lists. Fix what fails, then delete `.body.md`.
+
+Report the PR's link and its items. When the user has something to do, number each task with the boxes it settles, open and close the report with the waiting line, and end the turn:
+
+> ⏸️ **Waiting for you: 2 items.** Reply `done` once they are in, and the run checks every slot and ticks the boxes they settle.
+
+The report stays open until the user answers: a reply about something else starts with the waiting line. On `done`, run this step again: put each upload in its slot, drop the placeholders, and tick the boxes the evidence now proves.
+
+**Done when** every slot shows its uploaded file, or the user has the numbered list of what is left.
