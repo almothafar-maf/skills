@@ -55,7 +55,7 @@ Then read the merge state and the required checks once, as [Merge state and chec
 
 With `run tests`, run the tests that cover the changed files, the way the repository runs them; each failure is a finding.
 
-**Done when** every hunk since the review commit has been read, and the merge state and every required check have a status.
+**Done when** every hunk since the review commit has been read, or every hunk of the PR when that commit cannot be fetched, and the merge state and every required check have a status.
 
 ## 4. Decide
 

@@ -41,7 +41,7 @@ The findings are a list handed over by [verify-fixes](../verify-fixes/SKILL.md),
 
 Number the findings as the user saw them: in the chat's order, counting 1, 2, 3 and going on across headings, or, with no findings in the chat, by file and then line. A bullet or heading that only groups findings, such as a file name, takes no number. With `preview` in the text, show the numbered list, each finding with its label and file, and wait. Do the same when the text names numbers the user cannot match to one list: numbers that start again under each heading, a list they have not seen, or editor comments and a chat list that disagree.
 
-Then apply the text: skips, new labels and the review type. When the session has no findings, say so, suggest `/code-review`, and end the run.
+Then apply the text: skips, new labels and the review type. When nothing was handed over and the session has no findings, say so, suggest `/code-review`, and end the run.
 
 **Done when** every finding has a number, a label, and its file and lines or none, and is marked to post or to skip, and every instruction in the text is applied.
 

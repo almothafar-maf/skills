@@ -80,7 +80,7 @@ Comments the user wrote on the PR's page and has not submitted sit in a pending 
 query($owner: String!, $repo: String!, $pr: Int!) { repository(owner: $owner, name: $repo) { pullRequest(number: $pr) { reviews(states: [PENDING], first: 1) { nodes { id body comments(first: 100) { nodes { id path line startLine subjectType outdated body replyTo { id } } } } } } } }
 ```
 
-Each comment is a draft: a new thread, or, with a `replyTo`, a reply to an existing one. A `body` the review already has is a draft too, for the review body. `line` is where a draft sits at the head, and comments added to the review attach to the head too, whatever commit the review started on. Give a draft that stays its new text, in its place:
+Each comment is a draft: a new thread, or, with a `replyTo`, a reply to an existing one. More than 100 drafts need `pageInfo { hasNextPage endCursor }` and `after:` on `comments` to page through them, before the question or any change. A `body` the review already has is a draft too, for the review body. `line` is where a draft sits at the head, and comments added to the review attach to the head too, whatever commit the review started on. Give a draft that stays its new text, in its place:
 
 ```graphql
 mutation($comment: ID!, $body: String!) { updatePullRequestReviewComment(input: {pullRequestReviewCommentId: $comment, body: $body}) { pullRequestReviewComment { id } } }
