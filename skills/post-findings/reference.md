@@ -26,13 +26,7 @@ A permalink is `https://github.com/<owner>/<repo>/blob/<head>/<path>#L<first>-L<
 
 Each call is `gh api graphql -f query='<document>'` plus its variables: `-f name=value` for text, `-F name=<number>` for a number, and `-F body=@<file>` for a comment's text, read from a file as it is, line breaks and backticks included. The REST API's review endpoint takes neither file comments nor replies to existing threads, so every review goes through these calls.
 
-Look for a pending review of the user's first. GitHub keeps one per user and PR, and shows each user only their own:
-
-```graphql
-query($owner: String!, $repo: String!, $pr: Int!) { repository(owner: $owner, name: $repo) { pullRequest(number: $pr) { reviews(states: [PENDING], first: 1) { nodes { id comments(first: 50) { nodes { path body } } } } } } }
-```
-
-Start the review on the head commit; `$prId` is the PR's `id`:
+Start a review on the head commit, unless a draft of the user's stays; `$prId` is the PR's `id`:
 
 ```graphql
 mutation($prId: ID!, $sha: GitObjectID!) { addPullRequestReview(input: {pullRequestId: $prId, commitOID: $sha}) { pullRequestReview { id } } }
@@ -72,10 +66,30 @@ mutation($thread: ID!) { resolveReviewThread(input: {threadId: $thread}) { threa
 mutation($thread: ID!) { unresolveReviewThread(input: {threadId: $thread}) { thread { isResolved } } }
 ```
 
-Delete the pending review when a step before the submit fails:
+Delete a pending review when a step before the submit fails, or when no draft of the user's stays:
 
 ```graphql
 mutation($review: ID!) { deletePullRequestReview(input: {pullRequestReviewId: $review}) { pullRequestReview { id } } }
+```
+
+## The user's drafts
+
+Comments the user wrote on the PR's page and has not submitted sit in a pending review of theirs. GitHub keeps one per user and PR, and shows each user only their own, so this finds the user's, with its drafts:
+
+```graphql
+query($owner: String!, $repo: String!, $pr: Int!) { repository(owner: $owner, name: $repo) { pullRequest(number: $pr) { reviews(states: [PENDING], first: 1) { nodes { id body commit { oid } comments(first: 100) { nodes { id path line startLine subjectType outdated body replyTo { id } } } } } } } }
+```
+
+Each comment is a draft: a new thread, or, with a `replyTo`, a reply to an existing one. A `body` the review already has is a draft too, for the review body. Give a draft that stays its new text, in its place:
+
+```graphql
+mutation($comment: ID!, $body: String!) { updatePullRequestReviewComment(input: {pullRequestReviewCommentId: $comment, body: $body}) { pullRequestReviewComment { id } } }
+```
+
+Delete a draft that goes:
+
+```graphql
+mutation($comment: ID!) { deletePullRequestReviewComment(input: {id: $comment}) { pullRequestReview { id } } }
 ```
 
 ## Title and description
