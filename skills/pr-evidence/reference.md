@@ -49,13 +49,17 @@ Other platforms:
 
 `screencapture` needs the Screen Recording permission for the terminal it runs in.
 
-A video shows motion or a flow of steps: 30 seconds or less, framed to the app, without sound, as MP4 in H.264, which every browser plays. A Playwright context records each of its pages as WebM when created with `recordVideo: { dir, size }`, and saves the video when the context closes. ffmpeg turns a recording into MP4:
+### Recording a video
+
+A video on offer records in the session that takes its item's screenshots, so it needs no run of its own, with the same settings: 30 seconds or less, framed to the app, without sound. A Playwright script that steps through the flow creates its context with `recordVideo: { dir, size }`, `size` being the viewport, such as `{ width: 1280, height: 800 }`, since without it Playwright shrinks the video to fit 800 by 800. It takes the screenshots as it goes, and the context saves each page's WebM when it closes. A simulator or device records with the Video column's command while the steps run. When the session cannot record, such as with an agent's own browser tools, the offer says the video is recorded once taken.
+
+ffmpeg turns a recording into an MP4 in H.264 at most 1280 wide, which GitHub plays in the description, at a fraction of the size of a GIF: a 7-second flow came to 39 KB as MP4 and 827 KB as GIF. The filter keeps the width even, which H.264 needs:
 
 ```bash
-ffmpeg -i <recording> -c:v libx264 -pix_fmt yuv420p -crf 28 -an "<folder>/<n>-<slug>.mp4"
+ffmpeg -i <recording> -vf "scale='min(1280,trunc(iw/2)*2)':-2" -c:v libx264 -pix_fmt yuv420p -crf 28 -an "<folder>/.offer-<slug>.mp4"
 ```
 
-GitHub takes images up to 10 MB, and videos up to 10 MB from a repository whose owner is on a free plan, or 100 MB on a paid plan; add `-vf scale=1280:-2` to shrink a video still over its limit. Without ffmpeg, a WebM or MOV goes in as it is.
+GitHub takes images up to 10 MB, and videos up to 10 MB from a repository whose owner is on a free plan, or 100 MB on a paid plan; lower the 1280 for a video still over its limit. Without ffmpeg, a WebM or MOV goes in as it is.
 
 ### Checking a video
 
