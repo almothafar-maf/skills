@@ -88,7 +88,7 @@ Check each block against the file around it: brackets, names that exist, imports
 
 Check the PR's title and description for typos, capital letters and formatting, as [Title and description](./reference.md#title-and-description) describes. Each fix is an edit, made in step 5.
 
-Check the description for **evidence** too: screenshots when the PR changes the UI, and a JSON sample when it changes an API contract, as [Evidence](./reference.md#evidence) describes. When one is missing, add a Minor finding to the body that asks the author for it, with a hint that the `pr-evidence` skill can add it. On the user's own PR, suggest `/pr-evidence` in the report instead.
+Check the description for **evidence** too: screenshots when the PR changes the UI, and a JSON sample when it changes an API contract, as [Evidence](./reference.md#evidence) describes. When one is missing, add a finding to the body that asks the author for it, with a hint that the `pr-evidence` skill can add it: a Major for a JSON sample, and a Minor for screenshots. On the user's own PR, suggest `/pr-evidence` in the report instead.
 
 The review body holds, in this order:
 
