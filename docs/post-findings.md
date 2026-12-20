@@ -21,7 +21,7 @@ When you have draft comments on the PR that you have not submitted, it checks ea
 The review is a comment, except:
 
 - With a Critical finding, it asks whether to request changes, and recommends a comment: a change request can block the merge until you approve or dismiss it, even after others approve.
-- With only Nits, 3 or fewer, or nothing left after skips, it offers to approve.
+- With only Nits, 3 or fewer, or no findings, it offers to approve.
 
 On your own PR it is a self review: always a comment, opening with `Self review.`, and nothing is posted when there is nothing to note. Everything goes in one review, so the author gets one notification. The editor comments it posted or skipped are marked resolved, and its reply lists what it skipped, relabelled or set aside, such as a finding whose code has changed since the review.
 

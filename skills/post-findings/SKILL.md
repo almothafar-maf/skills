@@ -39,11 +39,11 @@ The findings are a list handed over by [verify-fixes](../verify-fixes/SKILL.md),
 - Its comments in the editor, which VS Code's built-in code review leaves: `listComments` returns them as kind `codeReview`; load the tool through tool search when it is deferred. A reply the user wrote on one, with author `user`, steers that finding as the text does: it can skip it, relabel it or reword it.
 - Its findings in the chat, which a code review skill writes, under one heading or several, such as `## Standards` and `## Spec`. A line that only sums up the review or says a part of it was skipped, such as a count of findings or `no spec available`, is not a finding. A finding that quotes code without giving its lines takes the lines where that code sits.
 
-Number the findings as the user saw them: in the chat's order, counting 1, 2, 3 and going on across headings, or, with no findings in the chat, by file and then line. A bullet or heading that only groups findings, such as a file name, takes no number. With `preview` in the text, show the numbered list, each finding with its label and file, and wait. Do the same when the text names numbers the user cannot match to one list: numbers that start again under each heading, a list they have not seen, or editor comments and a chat list that disagree.
+Number the findings as the user saw them: in the chat's order, counting 1, 2, 3 and going on across headings, or, with no findings in the chat, by file and then line. A bullet or heading that only groups findings, such as a file name, takes no number. When the text names numbers the user cannot match to one list, such as numbers that start again under each heading, a list they have not seen, or editor comments and a chat list that disagree, show the numbered list, each finding with its label and file, and wait.
 
-Then apply the text: skips, new labels and the review type. When nothing was handed over and the session has no findings, say so, suggest `/code-review`, and end the run.
+Then apply the text: skips, new labels and the review type. When nothing was handed over and no code review ran in this session, say so, suggest `/code-review`, and end the run. A review that found nothing goes on: step 3 still checks the PR, and step 4 can offer an approval.
 
-**Done when** every finding has a number, a label, and its file and lines or none, and is marked to post or to skip, and every instruction in the text is applied.
+**Done when** every finding has a number, a label, and its file and lines or none, and is marked to post or to skip, and the skips, new labels and review type in the text are applied.
 
 ## 2. Place them on the PR
 
@@ -84,11 +84,11 @@ Code takes one of two forms:
 - A `suggestion` block when it replaces exactly the lines the comment covers: whole lines, in the file's indentation, with no language tag. The author can commit it with one click.
 - A fenced block tagged with its language, such as `java`, `ts`, `sql` or `yaml`, for any other code: code for other lines or files, or code on a file comment or in the body.
 
-Check each block against the file around it: brackets, names that exist, imports and the language version. A block longer than a few lines may also get a compile check from a subagent on a small model: it builds the changed file in a scratch worktree of the PR's head with the language's quickest check, such as `tsc --noEmit` or the build's compile task, then removes the worktree. Tests stay with the author.
+Check each block against the file around it: brackets, names that exist, imports and the language version. A block longer than a few lines may also get a compile check from a subagent on a small model: it builds the changed file in a scratch worktree of the PR's head with the language's quickest check, such as `tsc --noEmit` or the build's compile task, using the dependencies the checkout already has, such as a link to its `node_modules`, then removes the worktree. When the checkout has no dependencies installed, it skips the check. Tests stay with the author.
 
 Check the PR's title and description for typos, capital letters and formatting, as [Title and description](./reference.md#title-and-description) describes. Each fix is an edit, made in step 5.
 
-Check the description for **evidence** too: screenshots when the PR changes the UI, and a JSON sample when it changes an API contract, as [Evidence](./reference.md#evidence) describes. When one is missing, add a finding to the body that asks the author for it, with a hint that the `pr-evidence` skill can add it: a Major for a JSON sample, and a Minor for screenshots. On the user's own PR, suggest `/pr-evidence` in the report instead.
+Check the description for **evidence** too: screenshots when the PR changes the UI, and a JSON sample when it changes an API contract, as [Evidence](./reference.md#evidence) describes. When one is missing, add a finding to the body, numbered after the drafts, that asks the author for it, with a hint that the `pr-evidence` skill can add it: a Major for a JSON sample, and a Minor for screenshots. On the user's own PR, suggest `/pr-evidence` in the report instead.
 
 The review body holds, in this order:
 
@@ -107,10 +107,12 @@ A comment or a change request needs a body: when none of these applies, it is `A
 | --- | --- |
 | Any Critical | Ask: a comment, recommended, or a change request |
 | Only Nits, 3 or fewer | Offer an approval, with the Nits as optional notes |
-| None, after skips | Offer an approval |
+| None | Offer an approval |
 | Anything else | A comment, without asking |
 
 The type in the text, the hand-over or an answer given with the drafts settles it in advance. On the user's own PR the review is a **self review**: always a comment, since GitHub refuses the other two there, with a body that opens with `Self review.` Where the table gives an approval, a self review carries only the notes and the thread replies, and with neither it is not posted.
+
+With `preview` in the text, step 4 always asks: show the numbered list, each finding and draft with its label and file, and the review type the table gives. The answer can still skip or relabel any number, as in step 1.
 
 The question about a Critical finding explains what a change request does:
 
@@ -127,7 +129,7 @@ An approval's body is one line that fits the case:
 - `LGTM, all resolved.` when every earlier comment is settled.
 - `LGTM, once <condition>, as agreed in the thread.` when a thread settled on a condition, such as a follow-up PR.
 
-**Done when** the review type is settled by the table, the text or the user's answer.
+**Done when** the review type is settled by the table, the text or the user's answer, and with `preview`, the user has answered.
 
 ## 5. Post
 
