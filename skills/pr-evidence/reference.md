@@ -4,13 +4,18 @@ The recipes `/pr-evidence` follows, whatever the stack. `<folder>` is the run's 
 
 ## Running both versions
 
-The after runs from the PR's head and the before from its base, each on a port of its own, with the same seed data, account and feature flags. The after runs in the working tree when it is on the PR's head; otherwise, such as for someone else's PR, it gets a worktree too: `git fetch origin pull/<n>/head`, then `git worktree add --detach <path> FETCH_HEAD`. The before runs in a worktree of its own, so the working tree stays as it is; `<head>` is the commit the after runs from, `HEAD` or the PR's `headRefOid`:
+The after runs from the PR's head and the before from its base, each on a port of its own, with the same seed data, account and feature flags. `<head>` is the PR's `headRefOid`, or `HEAD` before the PR opens, and `<id>` is the PR's number, or before it opens, its branch with each `/` as `-`.
+
+The before runs in a worktree, so the working tree stays as it is. `rm -rf` and `git worktree prune` first clear what an earlier run on the same PR left, whether git still lists it as a worktree or not:
 
 ```bash
 git fetch origin <base>
-before="${TMPDIR:-/tmp}/pr-evidence-before-<repo>"
+before="${TMPDIR:-/tmp}/pr-evidence-<repo>-<id>-before"
+rm -rf "$before"; git worktree prune
 git worktree add --detach "$before" "$(git merge-base origin/<base> <head>)"
 ```
+
+The after runs in the working tree when the tree is at `<head>` and `git status --porcelain` prints nothing, so it runs only what the PR holds. Otherwise, such as for someone else's PR or a tree with uncommitted changes, it gets a worktree the same way, at `…-<id>-after` from `<head>`, after `git fetch origin pull/<n>/head` when `<head>` is not local.
 
 Install and start each as the repository's README or scripts say. When the PR changes the database schema, give each version a database of its own, or capture every before first and migrate after. Once the captures are done, stop both and remove each worktree with `git worktree remove --force <path>`.
 
@@ -21,7 +26,7 @@ When the base cannot run, a capture of the same state from a deployed environmen
 Capture a before and its after with the same settings:
 
 - **Frame** the change: crop to the part that changed, with enough around it to place it; take the whole page only when the layout is the change.
-- **Scale** 2×, so text stays sharp, at the viewport the change targets: 1280 by 800 unless it targets a phone or a wide screen.
+- **Scale** 2× on a desktop, so text stays sharp, at the viewport the change targets: 1280 by 800 unless it targets a wide screen. A phone device sets its own viewport and scale.
 - **Settle** first: fonts and images loaded, spinners gone, and animations done unless they are the change.
 
 A web page, with the Playwright CLI, after `npx playwright install chromium` once:
@@ -32,7 +37,7 @@ npx playwright screenshot --device "Desktop Chrome HiDPI" --viewport-size "1280,
   "<url>" "<folder>/<n>-<slug>-after.png"
 ```
 
-`--full-page` takes the whole page, and `--device "iPhone 15"`, without `--viewport-size`, a phone. For a page behind sign-in, save a session once with `npx playwright open --save-storage "${TMPDIR:-/tmp}/pr-evidence-auth.json" "<url>"`, sign in there with a test account and close the browser, then pass `--load-storage` with the same file to each capture; delete the file when done, since it holds the session. For a state the CLI cannot reach, such as an open dialog, or to capture one element, write a short Playwright script that gets there and calls `locator.screenshot({ path })`; an agent with browser tools of its own can use those.
+`--full-page` takes the whole page, and `--device "Pixel 7"`, without `--viewport-size`, a phone; an iPhone device runs WebKit, so it needs `npx playwright install webkit` first. For a page behind sign-in, save a session for each version, since one version's session rarely works on the other's port or database: run `npx playwright open --save-storage "${TMPDIR:-/tmp}/pr-evidence-<repo>-<id>-before-auth.json" "<before url>"`, sign in there with the test account and close the browser, then do the same for the after. Pass each capture `--load-storage` with its version's file, and delete both files when done, since they hold the sessions. For a state the CLI cannot reach, such as an open dialog, or to capture one element, write a short Playwright script that gets there and calls `locator.screenshot({ path })`; an agent with browser tools of its own can use those.
 
 Other platforms:
 
@@ -52,10 +57,20 @@ ffmpeg -i <recording> -c:v libx264 -pix_fmt yuv420p -crf 28 -an "<folder>/<n>-<s
 
 GitHub takes images up to 10 MB, and videos up to 10 MB from a repository whose owner is on a free plan, or 100 MB on a paid plan; add `-vf scale=1280:-2` to shrink a video still over its limit. Without ffmpeg, a WebM or MOV goes in as it is.
 
+### Checking a video
+
+An agent sees a video through three frames: one 0.5 seconds in, one from the middle and one 0.5 seconds before the end, since a frame asked for at the very end comes back as no file and no error. `ffprobe -v error -show_entries format=duration -of csv=p=0 <file>` gives the length in seconds; then, for each time `<t>`:
+
+```bash
+ffmpeg -v error -ss <t> -i <file> -frames:v 1 "<folder>/.frame-<t>.png"
+```
+
+Look at each frame, then delete it. Without ffmpeg, take a screenshot at the same three points while recording.
+
 ### Reusing a file
 
 - A file in the repository, in another run's folder or in another slot: copy it under the slot's name.
-- An upload already on GitHub, such as an image in the description or the linked issue: `curl -sSL -o "<folder>/<file>" "<url>"` fetches it from a public repository. A private repository's uploads need a browser session, so when the download fails, capture the slot again.
+- An upload already on GitHub, such as an image in the description or the linked issue: `curl -sSL -o "<folder>/<file>" "<url>"` fetches it from a public repository. In a private one, `gh api -H 'Accept: application/vnd.github.html+json' repos/<owner>/<repo>/pulls/<n> --jq .body_html`, or `issues/<n>` for an issue, renders the description with each upload as a signed `https://private-user-images.githubusercontent.com/…` URL, which holds the same `<uuid>` as its `user-attachments/assets/<uuid>` link. Turn each `&amp;` in that URL into `&`, and fetch it with the same curl within 5 minutes, before its signature expires. When the download still fails, capture the slot again.
 
 A slot that already holds an upload keeps its URL; the copy keeps the folder complete.
 
@@ -78,7 +93,7 @@ curl -sS -X POST "$BASE_URL/v1/orders" \
 ```
 ````
 
-- **The curl** is the call that produced the sample, so a reviewer can run it: `-sS`, one option per line, the host as `$BASE_URL` unless the API is public, and credentials as variables such as `$TOKEN` or `$API_KEY`. It leaves out cookies, tracing and client headers; `-i` and the response's header lines join it only when a header is part of the change.
+- **The curl** is the call that produced the sample, so a reviewer can run it: `-sS`, one option per line, the host as `$BASE_URL` unless the API is public, and credentials as variables such as `$TOKEN` or `$API_KEY`, or `-b "session=$SESSION"`, under the cookie's own name, for an API that signs in with one. It leaves out every other cookie, tracing and client headers; `-i` and the response's header lines join it only when a header is part of the change.
 - **The response** is the body the call returned. One that fits on a line of about 100 characters stays on one line. A longer one is pretty-printed with `jq .`, and trimmed with jq to the fields the change touches and the identifiers that place them, as in `jq '{id, discount}'`, staying valid JSON; an array keeps one or two elements, and the bold line gives its length. The whole body goes in only when its shape is the point, such as a new endpoint's, and anything over about 40 lines folds into `<details>`, with a `<summary>` naming it and a blank line after that.
 - **A changed response** shows its before and its after, or, when only a few fields change, a `diff` block: `diff -u <(jq -S . before.json) <(jq -S . after.json)`.
 - **A new error** gets its own sample: the call that triggers it, its status and its body.
@@ -103,6 +118,14 @@ Show each file the way its users see it. Download one an API returns with the it
 
 A rendered output is a slot like a screenshot, so it takes the slot's name: `qlmanage` names its output after the input, such as `report.xlsx.png`.
 
+## Redacting
+
+A test account's credentials are still live, and a public repository's description is public. So each credential a sample, output or capture shows is redacted before it goes in, and the item's bold line or label says so, as in `(200, access_token redacted)`:
+
+- **In a sample or output**, the value becomes `<redacted>` and its field stays, so the shape still shows, as `jq '.access_token = "<redacted>"'` does for JSON. A signed URL, such as a presigned download link, is a credential too.
+- **In headers**, `Set-Cookie` and `Authorization` keep their names and show `<redacted>` for their values.
+- **On screen**, a script's screenshot paints a box over each element that shows a key or token: `page.screenshot({ path, mask: [page.locator('<selector>')] })`. A video records a state where none shows.
+
 ## Description layout
 
 A section gets only the tables it has items for. The `Captured on` line opens the first section that holds evidence, and GitHub links its short commit hash:
@@ -121,11 +144,11 @@ Captured on <short sha>.
 
 | Description | Screenshot |
 | --- | --- |
-| **2.** <what it is, and where to find it> | `2-<slug>.png` |
+| **2.** <what it is, and where to find it> | 2-<slug>.png |
 ```
 
 - Each label says what its file shows, so the table reads without its images.
-- A slot that waits on the user holds its file name in a code span, as item 2 does here.
+- A slot that waits on the user holds its file name as plain text, as item 2 does here, so a file dropped on it shows wherever it lands.
 - A video sits in the Screenshot column like an image.
 - An output goes under its contract item's response, or on its own when no call makes it, in a table of the same shape; its number runs on from the items before it.
 - A box that does not apply reads `- [x] <its text>: n/a, <reason>`.
@@ -160,6 +183,8 @@ Save the description with its placeholders, open the folder, and list the steps 
 | WSL | `explorer.exe "$(wslpath -w <folder>)"`, which exits 1 even when it opens the folder |
 | Windows | `explorer <folder>`, with backslashes |
 
+A remote session, such as a Codespace, SSH or a cloud agent, opens the folder where the user is not: `$CODESPACES` or `$SSH_CONNECTION` is set, or, on Linux outside WSL, neither `$DISPLAY` nor `$WAYLAND_DISPLAY` is. Its report names what would let the gh route attach the files instead, such as gh 2.99 or later, since that route needs no one at the machine. When the gh route cannot work, such as for a fork's PR without push access, the user's first task is copying the folder to their own machine, by its path from the home directory: `gh codespace cp -r 'remote:pr-evidence/<path>' .` from a Codespace, `scp -r '<host>:pr-evidence/<path>' .` over SSH, or VS Code's Download on the folder.
+
 ## Checking the description
 
 - Every slot holds its upload, a URL under `https://github.com/user-attachments/`: an image as `![<name>](<url>)` or `<img … src="<url>">`, a video as `[<name>](<url>)` or the bare URL. A slot that waits on the user holds its placeholder.
@@ -168,4 +193,4 @@ Save the description with its placeholders, open the folder, and list the steps 
 - An upload outside its slot moves into it: an image by its alt text, which names its file. A video carries no name, so ask the user which slot one outside its row fills. A placeholder beside its upload is deleted.
 - Labels, numbers, alt texts and file names agree, and the folder holds one file per slot.
 - Every evidence box is ticked, ticked as `n/a`, or on the user's list.
-- The description renders as meant: `gh api markdown -f mode=gfm -f context=<owner>/<repo> -F text=@<folder>/.body.md` returns a `<table>` for each table, and an `<img>` or `<video>` for each uploaded slot.
+- The description renders as meant: `gh api markdown -f mode=gfm -f context=<owner>/<repo> -F text=@<folder>/.body.md` returns a `<table role="table">` for each table, and an `<img …>` or `<video …>` for each uploaded slot.
