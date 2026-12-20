@@ -23,7 +23,7 @@ The slug names what the item shows, in kebab case, as in `1-save-button-before.p
 
 The files live in the **folder** `~/pr-evidence/<owner>-<repo>/<head-owner>-<branch>/`, with each `/` in the branch name written as `-`. `<head-owner>` owns the repository the branch is in: the PR's `headRepositoryOwner`, or before the PR opens, the owner of the remote the branch is pushed to, so two forks' `patch-1` branches stay apart. When the agent cannot write there, the folder is the same path under the system temp directory, named in the report. It holds exactly one file per slot, besides working files, whose names start with `.`, and nothing in it is committed or pushed to any branch.
 
-**Videos are offers.** Screenshots show the UI. Motion that changed or is new, such as a transition or a drag, and a flow of several steps, such as a checkout, also get a video, recorded while their screenshots are taken and offered in the report. Until the user answers, the recording waits in the folder as `.offer-<slug>.mp4`, or as a `-before` and an `-after` for a changed item. A taken offer, like a video the user asked for in the text, becomes an item of its own, numbered right after the items it shows, and follows every rule an image does; a declined one is deleted, so the PR holds only the videos the user chose.
+**Videos are offers.** Screenshots show the UI. Motion that changed or is new, such as a transition or a drag, and a change that spans several steps of a flow, such as a new checkout, also get a video, recorded while their screenshots are taken and offered in the report. Until the user answers, the recording waits in the folder as `.offer-<slug>.mp4`, or as a `-before` and an `-after` for a changed item. A taken offer, like a video the user asked for in the text, becomes an item of its own, numbered right after the items it shows, and follows every rule an image does; a declined one is deleted, so the PR holds only the videos the user chose.
 
 ## Ground rules
 
@@ -38,7 +38,7 @@ The files live in the **folder** `~/pr-evidence/<owner>-<repo>/<head-owner>-<bra
 
 Find the PR: the number or URL in the text, or else the current branch's, with `gh pr view --json number,url,body,baseRefName,headRefName,headRefOid,headRepositoryOwner,author`. With no PR yet, work from the branch and its base, the repository's default branch unless the user names another (`gh repo view --json defaultBranchRef --jq .defaultBranchRef.name`), for the body the PR will open with in step 5. Read the diff, `gh pr diff <n>`, or before the PR opens, `git diff origin/<base>...HEAD` after `git fetch origin <base>`, and list the items:
 
-- **UI**: each screen, component or state whose look or behaviour changed, or that is new, with each step of a flow an item of its own. Mark the motion and flows that get a video offer.
+- **UI**: each screen, component or state whose look or behaviour changed, or that is new, with each step of a flow an item of its own. Mark the items that get a video offer.
 - **Contract**: each endpoint, schema, event or command whose request, response or output changed or is new, including each new error.
 - **Output**: each file the code makes that changed or is new, such as an export, a report or an email.
 
@@ -90,10 +90,10 @@ With no PR yet, route 1 opens it with `gh pr create --base <base> --title <title
 
 Re-read the description into `<folder>/.body.md`, with `gh pr view <n> --json body --jq .body`, and check every slot against the folder as [Checking the description](./reference.md#checking-the-description) lists. Fix what fails, then delete `.body.md`.
 
-Report the PR's link, its items, and the folder, which can be deleted once the PR merges. When the user has something to do or decide, number each task with the boxes it settles, and each video offer with what it shows, its length and size, and that it stays out of the PR unless taken. Open and close the report with the waiting line, and end the turn:
+Report the PR's link, its items, and the folder, which can be deleted once the PR merges. When the user has something to do or decide, number each task with the boxes it settles, and each video offer with what it shows, its length, size and path, and that it stays out of the PR unless taken. Open and close the report with the waiting line, and end the turn:
 
 > ⏸️ **Waiting for you: 2 items.** Reply `done` once the files are in, and the run checks every slot and ticks the boxes they settle; answer the video offer `yes` or `no`.
 
-The report stays open until the user answers: a reply about something else starts with the waiting line. On `done`, run this step again: put each upload in its slot, drop the placeholders, and tick the boxes the evidence now proves. On an answered offer, rename a taken recording to its slot, or delete a declined one and mark a box only it would settle `n/a` with the reason, then run steps 4 to 6 again.
+The report stays open until the user answers: a reply about something else starts with the waiting line. On `done`, run this step again: put each upload in its slot, drop the placeholders, and tick the boxes the evidence now proves. On an answered offer, rename a taken recording to its slot, recording it first as step 3 does when it has none, or delete a declined one and mark a box only it would settle `n/a` with the reason, then run steps 4 to 6 again.
 
-**Done when** every slot shows its uploaded file, or the user has the numbered list of what is left to do or decide.
+**Done when** every slot shows its uploaded file and no offer is open, or the user has the numbered list of what is left to do or decide.
