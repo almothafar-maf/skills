@@ -77,20 +77,22 @@ mutation($review: ID!) { deletePullRequestReview(input: {pullRequestReviewId: $r
 Comments the user wrote on the PR's page and has not submitted sit in a pending review of theirs. GitHub keeps one per user and PR, and shows each user only their own, so this finds the user's, with its drafts:
 
 ```graphql
-query($owner: String!, $repo: String!, $pr: Int!) { repository(owner: $owner, name: $repo) { pullRequest(number: $pr) { reviews(states: [PENDING], first: 1) { nodes { id body commit { oid } comments(first: 100) { nodes { id path line startLine subjectType outdated body replyTo { id } } } } } } } }
+query($owner: String!, $repo: String!, $pr: Int!) { repository(owner: $owner, name: $repo) { pullRequest(number: $pr) { reviews(states: [PENDING], first: 1) { nodes { id body comments(first: 100) { nodes { id path line startLine subjectType outdated body replyTo { id } } } } } } } }
 ```
 
-Each comment is a draft: a new thread, or, with a `replyTo`, a reply to an existing one. A `body` the review already has is a draft too, for the review body. Give a draft that stays its new text, in its place:
+Each comment is a draft: a new thread, or, with a `replyTo`, a reply to an existing one. A `body` the review already has is a draft too, for the review body. `line` is where a draft sits at the head, and comments added to the review attach to the head too, whatever commit the review started on. Give a draft that stays its new text, in its place:
 
 ```graphql
 mutation($comment: ID!, $body: String!) { updatePullRequestReviewComment(input: {pullRequestReviewCommentId: $comment, body: $body}) { pullRequestReviewComment { id } } }
 ```
 
-Delete a draft that goes:
+Delete a draft that goes. Deleting a pending review's last draft deletes the review too:
 
 ```graphql
 mutation($comment: ID!) { deletePullRequestReviewComment(input: {id: $comment}) { pullRequestReview { id } } }
 ```
+
+A draft thread with `outdated` true sits on lines the head has changed: when it stays, add its new text as a new comment where its code now sits, then delete the draft.
 
 ## Title and description
 

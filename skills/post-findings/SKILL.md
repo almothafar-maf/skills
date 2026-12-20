@@ -49,6 +49,10 @@ Then apply the text: skips, new labels and the review type. When the session has
 
 The PR is the one handed over or named in the text, or else the one whose head is the current branch; with neither, ask. A closed or merged PR ends the run. Read its head commit, author, title, description and diff hunks as [Reading the PR](./reference.md#reading-the-pr) shows.
 
+Findings from the editor or the chat were made on the local checkout. When it differs from the PR's head, through new pushes or local changes not pushed yet, find each finding's code at the head: move the finding to the lines where that code now sits, or **set it aside** for the report when the code has changed or is not on the PR.
+
+Place each finding as [Placement](./reference.md#placement) describes: on its lines when the diff shows them, on its file when it does not, and in the review body when its file is not in the PR or it has no file.
+
 The user may have **drafts** on the PR: comments they wrote on GitHub and have not submitted, held in a pending review, as [The user's drafts](./reference.md#the-users-drafts) shows. Judge each draft at the PR's head, as a finding numbered after the others: **still right** when its problem is there, or **wrong** when the code is fine or already fixed. A draft that replies to a thread gets a label only when it raises a finding. A draft and a finding about the same problem become one comment, in the draft's place. Then ask, in the same wait as step 4's question when it has one:
 
 > ⏸️ **Waiting for your answer: 1 item.** Reply `check` or `discard`.
@@ -58,10 +62,6 @@ The user may have **drafts** on the PR: comments they wrote on GitHub and have n
 > ⏸️ **Waiting for your answer: 1 item.**
 
 With `check`, the drafts that are still right stay and the wrong ones go; with `discard`, every draft goes.
-
-Findings from the editor or the chat were made on the local checkout. When it differs from the PR's head, through new pushes or local changes not pushed yet, find each finding's code at the head: move the finding to the lines where that code now sits, or **set it aside** for the report when the code has changed or is not on the PR.
-
-Place each finding as [Placement](./reference.md#placement) describes: on its lines when the diff shows them, on its file when it does not, and in the review body when its file is not in the PR or it has no file.
 
 **Done when** every finding to post has its place, its lines, its file or the body, every finding whose code is not on the PR is set aside, and every draft is marked to stay or to go.
 
@@ -130,7 +130,7 @@ An approval's body is one line that fits the case:
 Post as [Posting](./reference.md#posting) shows, in this order:
 
 1. Make the title and description edits.
-2. With `discard`, or when no draft stays, delete the user's pending review; otherwise delete the drafts that go and edit those that stay to their new text. Unless a draft stays, start a pending review on the PR's head commit.
+2. With `discard`, or when no draft stays, delete the user's pending review. Otherwise delete the drafts that go, and edit or move those that stay, as [The user's drafts](./reference.md#the-users-drafts) shows. Unless a draft stays, start a pending review on the PR's head commit.
 3. Add each comment to the pending review, and each thread reply handed over. A comment GitHub refuses on its lines goes on its file instead, and one refused there goes in the body.
 4. Submit the review with its type and body.
 5. Resolve or reopen each thread as the hand-over plans.
