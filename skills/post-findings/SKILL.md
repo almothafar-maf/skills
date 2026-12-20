@@ -15,7 +15,7 @@ How to read the PR, place each comment and post the review is in [reference.md](
 ## Ground rules
 
 - **The user's voice**: each comment reads as the user wrote it to a colleague, with no AI or tool tag and no sign-off.
-- **Plain English**: readers have B2 to C1 English, often as a second language. Write short sentences, common words and the active voice, and say things literally, without idioms.
+- **Plain English**: readers have B2 to C1 English, often as a second language. Write short sentences, common words and the active voice, and say things literally, without idioms or figurative terms such as code smell names.
 - **Each finding once**: a finding lives in one place: its lines, its file or the review body. The body mentions an inline finding only when another note needs it as context, in a few words with a link.
 - **One review**: a run posts everything in a single review, so the author gets one notification, and leaves no pending review behind.
 - **Code is a reference**: code in a comment shows the idea. It is written to work and checked for syntax; testing it and making it work is the PR author's job.
@@ -30,16 +30,16 @@ Each comment opens with its label in bold, colon included: `**Critical:**`, `**M
 - **Minor**: worth fixing, in this PR or a follow-up.
 - **Nit**: optional polish, such as a name, a code comment or formatting.
 
-A finding the review left unlabelled gets the label this scale gives it; a label in the user's text, replies or drafts wins.
+A finding the review left unlabelled gets the label this scale gives it, within two bounds: a judgement call, such as a possible code smell, is at most a Minor, and a requirement of the issue or spec that is missing or built wrong is at least a Major, unless the PR's description leaves it for later. A label in the user's text, replies or drafts wins.
 
 ## 1. Collect the findings
 
 The findings are a list handed over by [verify-fixes](../verify-fixes/SKILL.md), with its PR, its thread replies and its thread actions. Without one, they are the latest review in this session:
 
 - Its comments in the editor, which VS Code's built-in code review leaves: `listComments` returns them as kind `codeReview`; load the tool through tool search when it is deferred. A reply the user wrote on one, with author `user`, steers that finding as the text does: it can skip it, relabel it or reword it.
-- Its findings in the chat, which a code review skill writes, under one heading or several.
+- Its findings in the chat, which a code review skill writes, under one heading or several, such as `## Standards` and `## Spec`. A line that only sums up the review or says a part of it was skipped, such as a count of findings or `no spec available`, is not a finding. A finding that quotes code without giving its lines takes the lines where that code sits.
 
-Number the findings as the user saw them: in the chat's order, counting bullets as 1, 2, 3 and going on across headings, or, with no findings in the chat, by file and then line. With `preview` in the text, show the numbered list, each finding with its label and file, and wait. Do the same when the text names numbers the user cannot match to one list: numbers that start again under each heading, a list they have not seen, or editor comments and a chat list that disagree.
+Number the findings as the user saw them: in the chat's order, counting 1, 2, 3 and going on across headings, or, with no findings in the chat, by file and then line. A bullet or heading that only groups findings, such as a file name, takes no number. With `preview` in the text, show the numbered list, each finding with its label and file, and wait. Do the same when the text names numbers the user cannot match to one list: numbers that start again under each heading, a list they have not seen, or editor comments and a chat list that disagree.
 
 Then apply the text: skips, new labels and the review type. When the session has no findings, say so, suggest `/code-review`, and end the run.
 
@@ -77,6 +77,8 @@ A comment opens with its label, then gives one to three short sentences: what is
 ```
 ````
 
+When the reason is a written rule, point to it: a [permalink](./reference.md#placement) to its line in the repository's standard, such as `CONTRIBUTING.md`, or a link to the issue, with the requirement quoted in a few words.
+
 Code takes one of two forms:
 
 - A `suggestion` block when it replaces exactly the lines the comment covers: whole lines, in the file's indentation, with no language tag. The author can commit it with one click.
@@ -106,7 +108,7 @@ A comment or a change request needs a body: when none of these applies, it is `A
 | None, after skips | Offer an approval |
 | Anything else | A comment, without asking |
 
-The type in the text, the hand-over or an answer given with the drafts settles it in advance. On the user's own PR the review is a **self review**: always a comment, since GitHub refuses the other two there, with a body that opens with `Self review.` Where the table gives an approval, a self review carries only the notes, and with no notes it is not posted.
+The type in the text, the hand-over or an answer given with the drafts settles it in advance. On the user's own PR the review is a **self review**: always a comment, since GitHub refuses the other two there, with a body that opens with `Self review.` Where the table gives an approval, a self review carries only the notes and the thread replies, and with neither it is not posted.
 
 The question about a Critical finding explains what a change request does:
 
@@ -136,7 +138,7 @@ Post as [Posting](./reference.md#posting) shows, in this order:
 5. Resolve or reopen each thread as the hand-over plans.
 6. Resolve the editor comments that were posted or skipped, with `resolveComments`; set-aside ones stay open.
 
-With no review to post, such as a self review with nothing to note, do only steps 5 and 6. When a step before the submit fails, report the error, and delete the pending review if this run started it; the user's own stays, and the report lists what the run changed in it.
+With no review to post, such as a self review with no notes and no replies, do only steps 5 and 6. When a step before the submit fails, report the error, and delete the pending review if this run started it; the user's own stays, and the report lists what the run changed in it.
 
 **Done when** the review, when there is one, is submitted and its link is known, every planned thread action is done, and no pending review is left.
 

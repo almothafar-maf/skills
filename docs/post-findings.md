@@ -1,10 +1,10 @@
 # post-findings
 
-Posts the findings of a code review, from VS Code's built-in code review or a `/code-review` skill, to the pull request as one GitHub review in your name: each finding as a comment on its lines, labelled Critical, Major, Minor or Nit, and the rest in the review body. The agent follows [its SKILL.md](../skills/post-findings/SKILL.md).
+Posts the findings of a code review, from a `/code-review` skill or VS Code's built-in code review, to the pull request as one GitHub review in your name: each finding as a comment on its lines, labelled Critical, Major, Minor or Nit, and the rest in the review body. The agent follows [its SKILL.md](../skills/post-findings/SKILL.md).
 
 ## Run it
 
-Run `/post-findings` after a code review in the same session, alone or followed by a PR number or URL, findings to skip (`skip 3 and 5`), a new label (`2 is critical`), `preview` to see the numbered list before anything is posted, the review type (`approve`, `comment` or `request changes`), or instructions. Findings are numbered in the review's order, going on across its headings. Alone, it posts every finding of the session's latest review to the PR of the current branch. Agents also start it on their own when you ask them to post review findings to a PR.
+Run `/post-findings` after a code review in the same session, alone or followed by a PR number or URL, findings to skip (`skip 3 and 5`), a new label (`2 is critical`), `preview` to see the numbered list before anything is posted, the review type (`approve`, `comment` or `request changes`), or instructions. Findings are numbered in the review's order, going on across its headings, such as `Standards` and then `Spec`. Alone, it posts every finding of the session's latest review to the PR of the current branch. Agents also start it on their own when you ask them to post review findings to a PR.
 
 You can also steer one finding by replying to its comment in the editor, such as `skip`, `make this a nit` or `shorter`.
 
@@ -12,7 +12,7 @@ It needs `gh` signed in as you.
 
 ## What it does
 
-Each comment opens with its label in bold, then says in one to three short sentences what is wrong, why it matters and what to do, in plain English for readers with B2 to C1 English. A fix comes as a suggestion the author can commit in one click, or as a code block tagged with its language. Either way it is a reference: checked for syntax but not tested, as the review says once.
+Each comment opens with its label in bold, then says in one to three short sentences what is wrong, why it matters and what to do, in plain English for readers with B2 to C1 English. A finding without a label gets one: a possible code smell is at most a Minor, and a requirement of the issue that is missing or built wrong is at least a Major, unless the PR leaves it for later. A finding against a written rule links it, such as a line of `CONTRIBUTING.md` or the issue. A fix comes as a suggestion the author can commit in one click, or as a code block tagged with its language. Either way it is a reference: checked for syntax but not tested, as the review says once.
 
 A finding on lines outside the diff goes on its file, with a link to the lines. Only findings about files the PR does not change, or about the PR as a whole, go in the review body. Typos, capital letters and formatting in the PR's title and description are fixed in place, and the review body says what changed and why.
 

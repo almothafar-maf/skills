@@ -10,12 +10,15 @@ It needs `gh` signed in as you.
 
 ## What it does
 
-Unlike `/code-review`, which reviews the whole change from scratch, it starts from your last review: your threads, the ones you started or wrote in, are its checklist, and the changes made since are the only new code it reads, leaving out what came in from the base branch. On your own PR, only the threads you started count. Each of your threads gets a verdict:
+Unlike `/code-review`, which reviews the whole change from scratch, it starts from your last review: your threads are its checklist, and the changes made since are the only new code it reads, leaving out what came in from the base branch. Your threads are the ones you started, and the ones you are part of: you wrote in them, they make the same point as one of your comments, or they wait on you, through a mention or a question you have not answered. On your own PR, writing in a thread is not enough, since you answer every thread there as its author. Each of your threads gets a verdict:
 
 - **Fixed**: it resolves the thread, replying only when the author asked something or chose another fix.
 - **Agreed**: the author gave a reason that holds, promised a follow-up for a Minor, or answered a Nit without changing it; it resolves the thread with a short reply.
 - **Accepted**: a Nit left with no change and no reply stays as it is.
+- **Asked**: someone asked you something the code does not answer; it drafts your answer from the code, for you to check before it is posted.
 - **Not fixed**: it replies with what is still wrong, and reopens the thread if the author resolved it.
+
+It acts in the threads you started or wrote in; on your own PR, only in those you started, and without replies, since you are the author there. In your other threads it reports the verdict, and still drafts the answer to a question.
 
 It also reads the new changes for regressions, and checks merge conflicts and required checks once, without waiting for those still running. Other threads are listed for you, not judged.
 
