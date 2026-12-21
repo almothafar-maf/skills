@@ -1,6 +1,21 @@
 # verify-fixes
 
-Checks a pull request you reviewed once its author has answered: whether each of your comments is fixed, what changed since your review, and whether the PR can still merge. It approves the PR when all of that is clean. The agent follows [its SKILL.md](../skills/verify-fixes/SKILL.md).
+Checks a pull request again once its author has answered your review. It decides for each of your comments whether it is fixed, reads only the code changed since your review, and checks that the PR can still merge. When all is clean it approves; otherwise it lists what is left and posts it once you say so. The agent follows [its SKILL.md](../skills/verify-fixes/SKILL.md).
+
+## Example
+
+You left three comments on PR #42. The author pushed two commits and replied to one comment. You run `/verify-fixes`. It finds your first comment fixed, and agrees with the author's reply on the second, a Minor they will fix in a follow-up. Your third comment is still not fixed, and one of the new commits removed a check. It replies:
+
+> ⏸️ **Waiting for your answer: 2 items.** Reply `post`, or name the numbers to skip or relabel, such as `post, skip 2, 1 is critical`.
+>
+> 1. **Major**, not fixed: `src/retry.ts:18` still starts `retries` at 1. Planned reply: "This still stops one attempt early. Please start the count at 0."
+> 2. **Major**, new: `src/orders.ts:40` no longer checks for a missing order, so an unknown id now returns a 500 instead of a 404.
+>
+> To resolve: 2 threads, 1 as fixed and 1 as agreed.
+>
+> ⏸️ **Waiting for your answer: 2 items.**
+
+You reply `post`. It posts both items as one review, through post-findings, and resolves the two settled threads. Had all three been fixed with nothing new, it would have approved at once, with `LGTM, all resolved.`
 
 ## Run it
 
