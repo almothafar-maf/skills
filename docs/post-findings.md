@@ -1,6 +1,20 @@
 # post-findings
 
-Posts the findings of a code review, from a `/code-review` skill or VS Code's built-in code review, to the pull request as one GitHub review in your name: each finding as a comment on its lines, labelled Critical, Major, Minor or Nit, and the rest in the review body. The agent follows [its SKILL.md](../skills/post-findings/SKILL.md).
+Posts the notes of a code review to the pull request for you, as one GitHub review in your name. Each note goes on the lines it is about, opens with how much it matters, Critical, Major, Minor or Nit, and says in plain English what is wrong, why it matters and what to do. It works after a `/code-review` skill or VS Code's built-in code review. The agent follows [its SKILL.md](../skills/post-findings/SKILL.md).
+
+## Example
+
+`/code-review` finds three problems in PR #42; the third is an unused import you do not care about. You run `/post-findings skip 3`. It posts one review with two comments on their lines, such as this one on `src/retry.ts`:
+
+````markdown
+**Major:** `retries` starts at 1, so the loop makes one attempt fewer than `maxRetries` allows. A job set to retry 3 times stops after 2. Start the count at 0.
+
+```suggestion
+  let retries = 0;
+```
+````
+
+The author can commit the suggestion in one click. One finding is a Major and none is Critical, so the review goes in as a comment without asking, and the reply gives its link and `Skipped 3: unused import`.
 
 ## Run it
 

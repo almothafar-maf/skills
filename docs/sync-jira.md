@@ -1,6 +1,34 @@
 # sync-jira
 
-Keeps a Jira project in step with a repository's GitHub work: tickets for work that needs one, Jira keys on PRs, statuses and releases that follow each ticket's PRs, and assignees that match who does the work. The agent follows [its SKILL.md](../skills/sync-jira/SKILL.md).
+Keeps your Jira tickets in step with your GitHub work, so you do not update them by hand. As your PRs open, merge and reach dev, it moves each ticket's status, links its PRs and records its release. It also drafts tickets for work that has none, adds Jira keys to PRs, and fixes assignees that do not match who does the work; those changes, and any change to someone else's ticket, wait for your go. The agent follows [its SKILL.md](../skills/sync-jira/SKILL.md).
+
+## Example
+
+Your PR #57 for PROJ-12 merged last week and is on dev. Your open PR #61 adds saved cards at checkout but has no ticket, and your PR #58 for PROJ-14 does not name its key. You run `/sync-jira`. It moves PROJ-12 to testing at once, since the ticket is yours, and replies:
+
+> ⏸️ **Waiting for your answer: 2 items.** Reply `go` to apply them all, or name the numbers to change or drop, such as `go, drop 2`.
+>
+> **New tickets**
+>
+> 1. `[Web] Checkout: customers can save a card for later`: Story, epic PROJ-3, starts in In progress. From PR #61.
+>
+> **PR edits**
+>
+> 2. PR #58: title `feat(PROJ-14): …`, and the key on the body's Jira line
+>
+> ---
+>
+> **Already applied**
+>
+> - PROJ-12 → Testing: PR #57 is on dev, and its description now says how to check it
+>
+> **Skipped**
+>
+> - PR #60 `chore(deps): bump eslint`, maintenance
+>
+> ⏸️ **Waiting for your answer on items 1 to 2.** Reply `go`, or name the numbers to change or drop.
+
+You reply `go`. It creates the ticket in In progress, since PR #61 is still open, edits PR #58, then re-reads everything it changed and reports.
 
 ## Run it
 

@@ -1,6 +1,20 @@
 # review-ci
 
-Reviews a repository's GitHub Actions pull request pipelines from its own run history, then cuts repeated, needless and queued jobs while every required check keeps reporting. The agent follows [its SKILL.md](../skills/review-ci/SKILL.md).
+Finds the CI jobs that slow your pull requests down or waste runner time, and fixes them. It measures four weeks of the repository's GitHub Actions runs, proposes fixes ranked by what each one saves, and changes nothing until you answer. Every check a merge requires keeps reporting. The agent follows [its SKILL.md](../skills/review-ci/SKILL.md).
+
+## Example
+
+Pull requests in a repository take a long time to turn green, and some show a red ✗ although nothing failed. You run `/review-ci`. It measures the last four weeks of runs and replies with a plan like this one:
+
+> ⏸️ **Waiting for your answer: 3 items.** Reply `go` to apply them all, or name the numbers to change or drop, such as `go, drop 3`.
+>
+> 1. **Edits cancel running checks.** Editing a PR's description starts its checks again and cancels the ones still running, so about 30 PRs a week show a red ✗ while their code passes. Fix: a concurrency group that cancels a run only when new code arrives. Owner: this repository. Expected: false reds fall from about 30 a week to almost none.
+> 2. **Jobs run on changes they cannot affect.** The migration check runs on every push, but only 1 push in 10 changes a migration. Fix: skip it when no migration changes, so it reports as skipped and still lets the PR merge. Owner: this repository. Expected: about 400 fewer jobs a month.
+> 3. **Quick jobs queue behind builds.** A 10-second title check waits about 4 minutes for a runner behind the builds on the shared pool. Fix: a request to the platform team for a pool of small runners. Owner: the platform team. Expected: the title check starts in under 30 seconds.
+>
+> ⏸️ **Waiting for your answer: 3 items.**
+
+You reply `go, drop 3`. It opens one PR for item 1 and one for item 2, each naming the figure it should move. A week after they merge, `/review-ci re-measure` shows each figure before and after.
 
 ## Run it
 

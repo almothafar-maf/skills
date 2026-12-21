@@ -3,7 +3,7 @@
 ## Adding a skill
 
 1. Put it in `skills/<name>/SKILL.md`, with a frontmatter `name` that matches the folder. Everything in that folder is installed with the skill, so it holds only what the agent reads: `SKILL.md`, its reference files and its scripts.
-2. Write its page for people in `docs/<name>.md`: how to run it, what it needs, what it changes, and what a run costs.
+2. Write its page for people in `docs/<name>.md`. Open it with what the skill does, in two or three plain sentences, then an `## Example` of one run: the situation, what you type, what you get back, and what happens next. Then cover how to run it, what it needs, what it changes, and what a run costs.
 3. Add a row for it to the skills table in the [README](README.md), linking that page.
 
 Users get it with the next [release](#releases).
