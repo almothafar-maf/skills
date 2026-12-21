@@ -12,15 +12,15 @@ Agent skills by [@almothafar-maf](https://github.com/almothafar-maf), in the [Ag
 
 ## Install
 
-Every route installs all the skills here, and the plugin routes bring in each new release; the [releases page](https://github.com/almothafar-maf/skills/releases) lists what each one changed. Pick one route per agent: a skill installed twice shows up twice. [docs/install.md](docs/install.md) has each route's commands.
+Every route installs all the skills here, and the plugin routes bring in each new release; the [releases page](https://github.com/almothafar-maf/skills/releases) lists what each one changed. Pick one route per agent: a skill installed twice shows up twice. [docs/install.md](docs/install.md) has each route's commands, and [docs/update.md](docs/update.md) how to update each one.
 
 | Agent | Route | Updates |
 | --- | --- | --- |
-| [Claude Code](docs/install.md#claude-code) | Plugin | Itself, once you turn on auto-update |
-| [GitHub Copilot CLI](docs/install.md#github-copilot-cli) | Plugin | Itself, once you turn on auto-update |
-| [VS Code with GitHub Copilot](docs/install.md#vs-code-with-github-copilot) | Plugin | Itself, daily |
-| [Cursor](docs/install.md#cursor-and-any-other-agent) | Files in `~/.cursor/skills` | By hand |
-| [Any other agent](docs/install.md#cursor-and-any-other-agent) | Files in `~/.agents/skills` | By hand |
+| [Claude Code](docs/install.md#claude-code) | Plugin | [Itself, once you turn on auto-update](docs/update.md#claude-code) |
+| [GitHub Copilot CLI](docs/install.md#github-copilot-cli) | Plugin | [Itself, once you turn on auto-update](docs/update.md#github-copilot-cli) |
+| [VS Code with GitHub Copilot](docs/install.md#vs-code-with-github-copilot) | Plugin | [Itself, daily](docs/update.md#vs-code-with-github-copilot) |
+| [Cursor](docs/install.md#cursor-and-any-other-agent) | Files in `~/.cursor/skills` | [By hand](docs/update.md#cursor-and-any-other-agent) |
+| [Any other agent](docs/install.md#cursor-and-any-other-agent) | Files in `~/.agents/skills` | [By hand](docs/update.md#cursor-and-any-other-agent) |
 
 ## Contributing
 
