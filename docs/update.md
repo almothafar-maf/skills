@@ -4,7 +4,7 @@ Updates come with each [release](https://github.com/almothafar-maf/skills/releas
 
 ## Claude Code
 
-Auto-update is off for this marketplace until you turn it on: run `/plugin`, open **Marketplaces**, select `almothafar-maf` and choose **Turn on auto-update**. Claude Code then looks for a new release each time a session starts.
+Auto-update is off for this marketplace until you turn it on: run `/plugin`, open **Marketplaces**, select `almothafar-maf` and choose **Turn on auto-update**. Claude Code then looks for a new release in each session you start, at a random time up to ten minutes after your first message.
 
 To update now, run the command below, or choose **Update now** on the plugin in the **Installed** tab of `/plugin`:
 
