@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.2.0](https://github.com/almothafar-maf/skills/compare/v1.1.0...v1.2.0) (2026-12-21)
+
+
+### Features
+
+* benchmark performance changes in pr-evidence and ask for one in post-findings ([#10](https://github.com/almothafar-maf/skills/issues/10)) ([c23c31f](https://github.com/almothafar-maf/skills/commit/c23c31fcd827ae047c4bceac6e6af9287838864c))
+
+
+### Bug Fixes
+
+* show a changed response as a diff in the pr-evidence example ([#8](https://github.com/almothafar-maf/skills/issues/8)) ([171b738](https://github.com/almothafar-maf/skills/commit/171b73857e5f7a3677e36013cec42518a751db6d))
+
 ## [1.1.0](https://github.com/almothafar-maf/skills/compare/v1.0.0...v1.1.0) (2026-12-21)
 
 
