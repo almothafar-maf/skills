@@ -124,7 +124,7 @@ In Jira:
 
 A merged PR's key still matters while its release notes are unwritten, so a merged PR that no [release](#releases) holds yet is edited when the config's release tool reads something the edit can change. A PR that a release holds keeps its title, since its notes are published.
 
-- **release-please** writes the notes from each squash commit's message, which holds the PR's title at merge, so the new title alone does not reach them. It reads a commit override from the merged PR's body in place of that message, on every run until the release, so the PR also gets one at the end of its body:
+- **release-please** writes the notes from each squash commit's message, which holds the PR's title at merge, so the new title alone does not reach them. It reads a commit override from the merged PR's body in place of that message, on every run until the release, but only for a squash merge, whose merge commit has one parent (`gh api "repos/{owner}/{repo}/commits/<merge commit sha>" --jq '.parents | length'`), and only while the release-please config does not set `ignore-pull-request-overrides: true`. A plain merge, or overrides turned off, puts the PR under **Anything else**. Otherwise the PR also gets an override at the end of its body:
 
   ```text
   BEGIN_COMMIT_OVERRIDE
@@ -133,9 +133,11 @@ A merged PR's key still matters while its release notes are unwritten, so a merg
   END_COMMIT_OVERRIDE
   ```
 
-  The note comes from the first line of the override when the body has one, and from the squash commit's subject otherwise, which `gh api "repos/{owner}/{repo}/commits/<merge commit sha>" --jq .commit.message` prints. The key audit reads that line too, so a PR whose title and Jira line were fixed after merge without an override still goes on the PR edits list.
+  The note comes from the first line of the override when the body has one, and from the squash commit's subject otherwise, which `gh api "repos/{owner}/{repo}/commits/<merge commit sha>" --jq .commit.message` prints. The key audit reads that line, and the PR's line in the open release PR when it has one, so a PR fixed after merge without an override, or with an override the release PR has not caught up with, still goes on the PR edits list.
 
-  The override is the squash commit's message with only its subject replaced, by the new title followed by ` (#<n>)`, the PR's own number, as the subject ends. release-please takes the note's PR link from that number, so a subject without it gives a note with no link. It also reads the rest of the message, such as a `BREAKING CHANGE:` or `Release-As:` footer or a further Conventional Commits message, so dropping that could change the version or lose a note.
+  release-please reads the override from the first `BEGIN_COMMIT_OVERRIDE` anywhere in the body, prose included, to the next `END_COMMIT_OVERRIDE`. A body that already holds a block gets that block edited in place, its subject replaced and the rest kept, since a second block is never read. A body that names the marker in its prose, such as a PR about overrides, is read from that mention, so reword it before adding a block, and never write the marker in a PR body outside the block.
+
+  A new override is the squash commit's message with only its subject replaced, by the new title followed by ` (#<n>)`, the PR's own number, as the subject ends. release-please takes the note's PR link from that number, so a subject without it gives a note with no link. It also reads the rest of the message, such as a `BREAKING CHANGE:` or `Release-As:` footer or a further Conventional Commits message, so dropping that could change the version or lose a note.
 
   The open release PR keeps its old notes until the next push to `main` regenerates them, so edit its line for the PR in the same step: put `**<KEY>:** ` after the line's `* `, as release-please writes a scoped commit, and change nothing else, its `---` lines included. Only a PR based on `main` gets the override: a [stacked PR](#merges-into-main)'s own commit never reaches `main`, and a [hotfix](#hotfixes) skips release-please.
 - **Notes built from PR titles**, such as GitHub's generated release notes, read each title when the release is made, so the new title is enough.
