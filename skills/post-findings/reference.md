@@ -104,9 +104,9 @@ The review body names each edit with its reason, such as `Edited the title from 
 
 ## Evidence
 
-The UI is what people see: components, templates, styles and screens. An API contract is what an endpoint takes and returns: request and response types, controllers, and schemas such as OpenAPI, GraphQL or protobuf.
+The UI is what people see: components, templates, styles and screens. An API contract is what an endpoint takes and returns: request and response types, controllers, and schemas such as OpenAPI, GraphQL or protobuf. A PR claims to make code faster or lighter when its title, description, commits or linked issue say so, such as a `perf:` commit or `cuts the page's load time`.
 
-A description shows a screenshot or a video with `![`, `<img`, `<video`, or a bare `https://github.com/user-attachments/assets/` link on its own line, which GitHub renders. It shows a JSON sample in a fenced `json` block, or a JSON body in another block.
+A description shows a screenshot or a video with `![`, `<img`, `<video`, or a bare `https://github.com/user-attachments/assets/` link on its own line, which GitHub renders. It shows a JSON sample in a fenced `json` block, or a JSON body in another block. It shows a benchmark as numbers measured on both versions, such as a before and after table or a tool's own comparison, or as a link to a CI benchmark result, such as CodSpeed's or Bencher's.
 
 The finding names what changed and what to add:
 
