@@ -1,10 +1,10 @@
 # pr-evidence
 
-Shows reviewers what a pull request changes, in its description, so they need not run the code. For a UI change it adds screenshots from before and after, and offers a video for animations and flows. For an API change it adds the curl and the real response, with no secrets in either. For a file the code makes, such as a PDF or an email, it shows the file as its users see it. The captures never go into git. The agent follows [its SKILL.md](../skills/pr-evidence/SKILL.md).
+Shows reviewers what a pull request changes, in its description, so they need not run the code: screenshots from before and after for a UI change, with a video offered for animations and flows; the curl and the real response, with no secrets, for an API change; and any file the code makes, such as a PDF or an email, as its users see it. The captures never go into git. The agent follows [its SKILL.md](../skills/pr-evidence/SKILL.md).
 
 ## Example
 
-Your PR turns the Save button green and adds `discount` to the response of `POST /v1/orders`. You run `/pr-evidence`. It starts the app twice, from the PR's base and from its branch, takes the same screenshot on each and calls the endpoint, then fills the evidence section of the description:
+Your PR turns the Save button green and adds `discount` to the response of `POST /v1/orders`. You run `/pr-evidence`. It starts the app twice, from the PR's base and from its branch, and on each takes the same screenshot and makes the same call. Then it fills the evidence section of the description:
 
 ````markdown
 Captured on a1b2c3d, befores on e4f5a6b.
@@ -16,7 +16,7 @@ Captured on a1b2c3d, befores on e4f5a6b.
 | **1. Before**: grey Save button on the order form | ![1-save-button-before](https://github.com/user-attachments/assets/…) |
 | **1. After**: green Save button on the order form | ![1-save-button-after](https://github.com/user-attachments/assets/…) |
 
-**`POST /v1/orders`**: adds `discount` to the response (201, trimmed to the changed fields)
+**`POST /v1/orders`**: adds `discount` to the response (201)
 
 ```bash
 curl -sS -X POST "$BASE_URL/v1/orders" \
@@ -25,8 +25,15 @@ curl -sS -X POST "$BASE_URL/v1/orders" \
   -d '{"sku": "A-1", "quantity": 2, "coupon": "SPRING"}'
 ```
 
-```json
-{"id": 42, "total": 18.0, "discount": {"code": "SPRING", "amount": 2.0}}
+```diff
+ {
++  "discount": {
++    "amount": 2.0,
++    "code": "SPRING"
++  },
+   "id": 42,
+   "total": 18.0
+ }
 ```
 ````
 

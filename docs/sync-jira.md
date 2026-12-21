@@ -4,7 +4,7 @@ Keeps your Jira tickets in step with your GitHub work, so you do not update them
 
 ## Example
 
-Your PR #57 for PROJ-12 merged last week and is on dev. Your open PR #61 adds saved cards at checkout but has no ticket, and your PR #58 for PROJ-14 does not name its key. You run `/sync-jira`. It moves PROJ-12 to testing at once, since the ticket is yours, and replies:
+Your PR #57 for PROJ-12 merged last week and is on dev. Your open PR #61 adds saved cards at checkout but has no ticket. Your open PR #58 is linked from PROJ-14's description but does not name its key. You run `/sync-jira`. It moves PROJ-12 to testing at once, since the ticket is yours, and replies:
 
 > ⏸️ **Waiting for your answer: 2 items.** Reply `go` to apply them all, or name the numbers to change or drop, such as `go, drop 2`.
 >
@@ -26,7 +26,7 @@ Your PR #57 for PROJ-12 merged last week and is on dev. Your open PR #61 adds sa
 >
 > - PR #60 `chore(deps): bump eslint`, maintenance
 >
-> ⏸️ **Waiting for your answer on items 1 to 2.** Reply `go`, or name the numbers to change or drop.
+> ⏸️ **Waiting for your answer on items 1 and 2.** Reply `go`, or name the numbers to change or drop.
 
 You reply `go`. It creates the ticket in In progress, since PR #61 is still open, edits PR #58, then re-reads everything it changed and reports.
 

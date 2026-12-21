@@ -8,7 +8,7 @@ You left three comments on PR #42. The author pushed two commits and replied to 
 
 > ⏸️ **Waiting for your answer: 2 items.** Reply `post`, or name the numbers to skip or relabel, such as `post, skip 2, 1 is critical`.
 >
-> 1. `src/retry.ts:18`, Major, not fixed: `retries` still starts at 1. Planned reply: "This still stops one attempt early. Please start the count at 0."
+> 1. **Major**, not fixed: `src/retry.ts:18` still starts `retries` at 1. Planned reply: "This still stops one attempt early. Please start the count at 0."
 > 2. **Major**, new: `src/orders.ts:40` no longer checks for a missing order, so an unknown id now returns a 500 instead of a 404.
 >
 > To resolve: 2 threads, 1 as fixed and 1 as agreed.
