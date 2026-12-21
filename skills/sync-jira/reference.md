@@ -129,9 +129,14 @@ A merged PR's key still matters while its release notes are unwritten, so a merg
   ```text
   BEGIN_COMMIT_OVERRIDE
   feat(<KEY>): <the new title's description> (#<n>)
+  <the rest of the squash commit's message, unchanged>
   END_COMMIT_OVERRIDE
   ```
 
-  The line is the new title followed by ` (#<n>)`, the PR's own number, as the squash commit's subject ends: release-please takes the note's PR link from it, so a line without it gives a note with no link. The open release PR keeps its old notes until the next push to `main` regenerates them, so edit its line for the PR in the same step: put `**<KEY>:** ` after the line's `* `, as release-please writes a scoped commit, and change nothing else, its `---` lines included. Only a PR based on `main` gets the override: a [stacked PR](#merges-into-main)'s own commit never reaches `main`, and a [hotfix](#hotfixes) skips release-please.
+  The note comes from the first line of the override when the body has one, and from the squash commit's subject otherwise, which `gh api "repos/{owner}/{repo}/commits/<merge commit sha>" --jq .commit.message` prints. The key audit reads that line too, so a PR whose title and Jira line were fixed after merge without an override still goes on the PR edits list.
+
+  The override is the squash commit's message with only its subject replaced, by the new title followed by ` (#<n>)`, the PR's own number, as the subject ends. release-please takes the note's PR link from that number, so a subject without it gives a note with no link. It also reads the rest of the message, such as a `BREAKING CHANGE:` or `Release-As:` footer or a further Conventional Commits message, so dropping that could change the version or lose a note.
+
+  The open release PR keeps its old notes until the next push to `main` regenerates them, so edit its line for the PR in the same step: put `**<KEY>:** ` after the line's `* `, as release-please writes a scoped commit, and change nothing else, its `---` lines included. Only a PR based on `main` gets the override: a [stacked PR](#merges-into-main)'s own commit never reaches `main`, and a [hotfix](#hotfixes) skips release-please.
 - **Notes built from PR titles**, such as GitHub's generated release notes, read each title when the release is made, so the new title is enough.
 - **Anything else**, such as notes built from commit messages with no override, notes written by hand, or no release tool: a merged PR keeps its title, and its ticket's description links it.
