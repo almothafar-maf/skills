@@ -81,10 +81,10 @@ A slot that already holds an upload keeps its URL; the copy keeps the folder com
 
 ## Contract samples
 
-Each contract item is a bold line naming the call, the change, the status and any trimming, then the curl, then the response:
+Each contract item is a bold line naming the call, the change, the status and any trimming, then the curl, then the response. This response changed, so it shows as a diff:
 
 ````markdown
-**`POST /v1/orders`**: adds `discount` to the response (201, trimmed to the changed fields)
+**`POST /v1/orders`**: adds `discount` to the response (201)
 
 ```bash
 curl -sS -X POST "$BASE_URL/v1/orders" \
@@ -93,14 +93,21 @@ curl -sS -X POST "$BASE_URL/v1/orders" \
   -d '{"sku": "A-1", "quantity": 2, "coupon": "SPRING"}'
 ```
 
-```json
-{"id": 42, "total": 18.0, "discount": {"code": "SPRING", "amount": 2.0}}
+```diff
+ {
++  "discount": {
++    "amount": 2.0,
++    "code": "SPRING"
++  },
+   "id": 42,
+   "total": 18.0
+ }
 ```
 ````
 
 - **The curl** is the call that produced the sample, so a reviewer can run it: `-sS`, one option per line, the host as `$BASE_URL` unless the API is public, and credentials as variables such as `$TOKEN` or `$API_KEY`, or `-b "session=$SESSION"`, under the cookie's own name, for an API that signs in with one. It leaves out every other cookie, tracing and client headers; `-i` and the response's header lines join it only when a header is part of the change.
 - **The response** is the body the call returned. One that fits on a line of about 100 characters stays on one line. A longer one is pretty-printed with `jq .`, and trimmed with jq to the fields the change touches and the identifiers that place them, as in `jq '{id, discount}'`, staying valid JSON; an array keeps one or two elements, and the bold line gives its length. The whole body goes in only when its shape is the point, such as a new endpoint's, and anything over about 40 lines folds into `<details>`, with a `<summary>` naming it and a blank line after that.
-- **A changed response** shows its before and its after, or, when only a few fields change, a `diff` block: `diff -u <(jq -S . before.json) <(jq -S . after.json)`.
+- **A changed response** shows its before and its after, or, when only a few fields change, a `diff` block: `diff -u <(jq -S . before.json) <(jq -S . after.json) | tail -n +4`, where `tail` drops the header lines that name temporary files.
 - **A new error** gets its own sample: the call that triggers it, its status and its body.
 - **Other contracts** take the same shape: GraphQL as a curl that posts the query; gRPC with `grpcurl -d '<json>' <host:port> <package.Service/Method>`; an event or message as its topic and payload; a command as the command line and its output, in a `console` block.
 
