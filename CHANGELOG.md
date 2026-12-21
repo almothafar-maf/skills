@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.1.0](https://github.com/almothafar-maf/skills/compare/v1.0.0...v1.1.0) (2026-12-21)
+
+
+### Features
+
+* add the post-findings and verify-fixes skills ([#5](https://github.com/almothafar-maf/skills/issues/5)) ([b018062](https://github.com/almothafar-maf/skills/commit/b0180628ea7eb817641a49ef7db3c9cb4a9857e0))
+* add the pr-evidence skill ([#4](https://github.com/almothafar-maf/skills/issues/4)) ([a4fe6b4](https://github.com/almothafar-maf/skills/commit/a4fe6b4c88648583a9061a342eacd8112e5c6628))
+
+
+### Bug Fixes
+
+* count only a ticket's own work as sync-jira evidence ([#2](https://github.com/almothafar-maf/skills/issues/2)) ([74968b5](https://github.com/almothafar-maf/skills/commit/74968b5b94fadefb83aa7eb1e65c59d21da5adb0))
+
 ## 1.0.0 (2026-11-26)
 
 
