@@ -34,7 +34,7 @@ Unlike `/code-review`, which reviews the whole change from scratch, it starts fr
 
 It resolves only the threads you started, since whoever started a thread decides when it is done. On your own PR it acts only in the threads you started, and without replies, since you are the author there; your other threads get their verdict in its report.
 
-It also reads the new changes for regressions, checks the description for screenshots and JSON samples when those changes touch the UI or an API contract, as post-findings does, and checks merge conflicts and required checks once, without waiting for those still running. Other threads are listed for you, not judged.
+It also reads the new changes for regressions, checks the description for screenshots, JSON samples and benchmarks when those changes touch the UI or an API contract, or claim to make code faster or lighter, as post-findings does, and checks merge conflicts and required checks once, without waiting for those still running. Other threads are listed for you, not judged.
 
 When every thread is fixed, agreed or accepted, the new findings are at most 3 Nits, and nothing blocks the merge, it approves with a short line such as `LGTM, all resolved.` If you have draft comments on the PR, it asks about them first, as post-findings does. Otherwise it lists what is left and waits: reply `post`, or name the numbers to skip or relabel. Its reviews go out through [post-findings](post-findings.md), under the same rules.
 

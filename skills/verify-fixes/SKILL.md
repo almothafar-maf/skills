@@ -52,11 +52,11 @@ Read every change since the review commit, as [Changes since the review](./refer
 
 Then read the merge state and the required checks once, as [Merge state and checks](./reference.md#merge-state-and-checks) shows. A conflict with the base branch is a Major finding for the review body, and so is each failing required check, with its link.
 
-When the changes since the review touch the UI or an API contract, check the description for evidence too, as post-findings' [step 3](../post-findings/SKILL.md#3-write-the-comments) does: missing screenshots or a missing JSON sample is a new finding.
+When the changes since the review touch the UI or an API contract, or claim to make code faster or lighter, check the description for evidence too, as post-findings' [step 3](../post-findings/SKILL.md#3-write-the-comments) does: missing screenshots, a missing JSON sample or a missing benchmark is a new finding.
 
 With `run tests`, run the tests that cover the changed files on the PR's head, the way the repository runs them, such as in a scratch worktree that uses the checkout's dependencies and is removed after; each failure is a finding.
 
-**Done when** every hunk since the review commit has been read, or every hunk of the PR when there is no review commit or it cannot be fetched, the merge state and every required check have a status, and the description is checked for evidence when those changes touch the UI or an API contract.
+**Done when** every hunk since the review commit has been read, or every hunk of the PR when there is no review commit or it cannot be fetched, the merge state and every required check have a status, and the description is checked for evidence when those changes touch the UI or an API contract, or claim to make code faster or lighter.
 
 ## 4. Decide
 
