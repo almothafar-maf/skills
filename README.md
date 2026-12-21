@@ -6,7 +6,7 @@ Agent skills by [@almothafar-maf](https://github.com/almothafar-maf), in the [Ag
 | --- | --- |
 | [`sync-jira`](docs/sync-jira.md) | Keeps your Jira tickets in step with your GitHub work, so you do not update them by hand: statuses, PR links and releases follow your PRs, and new tickets, PR keys and assignee fixes wait for your go |
 | [`review-ci`](docs/review-ci.md) | Finds the CI jobs that slow your pull requests down or waste runner time, from four weeks of GitHub Actions runs, and fixes them once you answer, while every required check keeps reporting |
-| [`pr-evidence`](docs/pr-evidence.md) | Shows reviewers what a pull request changes, in its description, so they need not run the code: before/after screenshots, the curl and real response for an API change, and output files as users see them, with no capture in git |
+| [`pr-evidence`](docs/pr-evidence.md) | Shows reviewers what a pull request changes, in its description, so they need not run the code: before/after screenshots, the curl and real response for an API change, output files as users see them, and before/after benchmarks for a performance change, with no capture in git |
 | [`post-findings`](docs/post-findings.md) | Posts the notes of a code review to the pull request for you, as one GitHub review: each note on its lines, with how much it matters and in plain English |
 | [`verify-fixes`](docs/verify-fixes.md) | Checks a pull request again once its author has answered your review: whether each comment is fixed, what changed since, and whether it can merge; approves when all is clean, or lists what is left to post |
 

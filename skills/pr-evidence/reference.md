@@ -130,6 +130,62 @@ Show each file the way its users see it. Download one an API returns with the it
 
 A rendered output is a slot like a screenshot, so it takes the slot's name: `qlmanage` names its output after the input, such as `report.xlsx.png`.
 
+## Benchmarks
+
+A performance item runs one benchmark on both versions, started as [Running both versions](#running-both-versions) shows, each built the way it ships: a release or production build, with no dev server, debug flag, hot reload or profiler, whose overhead can hide a gain or invent one. Both get the same data, at the scale the change targets, since an index or a cache shows only at volume. Raw results stay in the folder as working files, such as `.bench-<slug>-before-1.json`.
+
+### Choosing the benchmark
+
+The repository's own benchmark comes first when it covers the path, such as a JMH, `go test -bench`, Criterion, pytest-benchmark, BenchmarkDotNet or Vitest bench suite, or a k6 or Gatling script; its README or CI says how to run it. One the PR adds is missing from the base, so copy it into the before's worktree; when it cannot build there, because the code it calls is new, measure through what both versions share, such as the endpoint or the command. When the repository's CI already benchmarks the PR, such as a CodSpeed or Bencher check, its result stands in for that path, linked as its source.
+
+Otherwise, measure the path the way its users meet it:
+
+| Path | Tool | Numbers |
+| --- | --- | --- |
+| An endpoint | `oha`, from Homebrew, Cargo, WinGet or its GitHub release | p50, p95 and p99 latency, requests per second, and the status codes |
+| A command, script, build or start-up | `hyperfine`, from a package manager or its GitHub release | Mean ± σ, and, from hyperfine 2, peak memory |
+| A function or loop | The language's harness, such as `go test -bench . -count 10`, compared with `benchstat` | Time per operation, and allocations where it counts them |
+| A database query | `EXPLAIN (ANALYZE, BUFFERS)` on PostgreSQL, or `EXPLAIN ANALYZE` on MySQL, on the same data; the query log for an N+1 fix | Execution time and the plan's main step, such as the index it now uses; queries per request |
+| A page load | `npx lighthouse <url> --only-categories=performance --output=json --chrome-flags="--headless"`, five runs of each version | LCP, TBT, CLS and the performance score of the median run |
+| A bundle or binary | The build's output, and `gzip -c <file> \| wc -c` | Bytes, raw and gzipped |
+| A server's memory | `ps -o rss= -p <pid>`, sampled each second under the load | The peak, in KiB |
+
+`EXPLAIN ANALYZE` runs the statement, so wrap one that writes in `BEGIN;` and `ROLLBACK;`.
+
+### Running it fairly
+
+- **One at a time**: only the version being measured takes load, so the two never compete for the machine.
+- **Warm up**: a first run, thrown away, fills caches, compiles hot code and opens connection pools: hyperfine's `--warmup 3`, 10 seconds of load per version, or the harness's own warm-up.
+- **Repeat**: a command runs at least 10 times, as hyperfine does by default, and a load test three 30-second rounds per version. A build takes `--prepare '<clean command>'`, so each run builds from scratch, and `--runs 3` when one build takes minutes.
+- **Alternate**: rounds run before, after, before, after, so drift, such as a laptop heating up, falls on both; each version's number is the median of its rounds, which also sets aside one round slowed by something else on the machine.
+
+An endpoint's round, with oha:
+
+```bash
+oha -z 30s -c 50 -w --no-tui --output-format json \
+  -H "Authorization: Bearer $TOKEN" \
+  "$BEFORE_URL/v1/orders?status=open" > "<folder>/.bench-<slug>-before-<round>.json"
+```
+
+`-w` lets the requests still open at the deadline finish, which oha otherwise counts as errors. The JSON holds `latencyPercentiles.p50`, `.p95` and `.p99` in seconds, `summary.requestsPerSec` and `statusCodeDistribution`.
+
+A command, with hyperfine, the before first, so each after's change is against it:
+
+```bash
+hyperfine --warmup 3 --export-json "<folder>/.bench-<slug>.json" \
+  -n before "<before>/bin/app <args>" -n after "<after>/bin/app <args>"
+```
+
+hyperfine 2 runs a command without a shell, so one with `cd`, `&&` or a pipe needs `--shell=default`. It prints the after's change, such as `-72.4% (3.6x faster)`, for time and memory both. The JSON holds each command's `summary.time_wall_clock` in seconds and `summary.memory_peak_resident` in bytes, each with its `mean` and `stddev`.
+
+### Reading the numbers
+
+- Each number is the median, or hyperfine's mean, with its spread: hyperfine's σ, JMH's error, benchstat's ±, or the lowest and highest round.
+- The change is `(after − before) / before`, as a whole percentage.
+- When the two spreads overlap, or benchstat prints `~`, the change is no measurable change: write that in place of a percentage.
+- A run counts when it measured the changed path: each response came back with its expected status, the plan uses the new index, the cache hits. A load test answered with 401s or 500s is fast because it fails, so fix the setup and run it again.
+- Every metric step 1 noted goes in, the costs included, such as the memory a cache holds.
+
 ## Redacting
 
 A test account's credentials are still live, and a public repository's description is public. So each credential a sample, output or capture shows is redacted before it goes in, and the item's bold line or label says so, as in `(200, access_token redacted)`:
@@ -164,6 +220,29 @@ Captured on <short head sha>, befores on <short base sha>.
 - A video sits in the Screenshot column like an image.
 - An output goes under its contract item's response, or on its own when no call makes it, in a table of the same shape; its number runs on from the items before it.
 - A box that does not apply reads `- [x] <its text>: n/a, <reason>`.
+
+A performance item is a bold line naming the path, its change and the cause, then a table of its numbers, the command that measured them, and a line on how they were measured:
+
+````markdown
+**`GET /v1/orders?status=open`**: p95 latency down 76%, from the new index on `orders(status)`
+
+| Metric | Before | After | Change |
+| --- | --- | --- | --- |
+| p50 latency | 182 ms (179–185) | 41 ms (40–42) | −77% |
+| p95 latency | 240 ms (233–247) | 58 ms (57–60) | −76% |
+| Requests per second | 540 (531–552) | 2,310 (2,280–2,350) | +328% |
+| Server memory, peak | 310 MiB (305–316) | 312 MiB (306–317) | No measurable change |
+
+```bash
+oha -z 30s -c 50 -w --no-tui "$BASE_URL/v1/orders?status=open"
+```
+
+Apple M3 Pro with 36 GB, macOS 15, Node 22, production builds, 50,000 seeded orders: three 30-second rounds of 50 connections per version, alternating, after a 10-second warm-up; the median of the rounds, with the lowest and highest in brackets.
+````
+
+- The command is the one that measured, with its host and credentials as variables, as a contract sample's curl is; the loop around it, its output flags and its redirect stay out.
+- The line beneath names the machine, runtime, build, data and load, and what the brackets or ± hold, since the numbers mean little without them.
+- A tool that prints its own comparison, such as benchstat, adds it under the table in `<details>`, with a `<summary>` naming it and a blank line after that.
 
 ## Attaching
 
@@ -201,7 +280,7 @@ A remote session, such as a Codespace, SSH or a cloud agent, opens the folder wh
 
 - Every slot holds its upload, a URL under `https://github.com/user-attachments/`: an image as `![<name>](<url>)` or `<img … src="<url>">`, a video as `[<name>](<url>)` or the bare URL. A slot that waits on the user holds its placeholder.
 - No local path is left, `./` or the folder's, and no `Uploading` text, which a save before an upload finished leaves behind.
-- Each table row sits on one line with its two cells; join a row a drop split.
+- Each table row sits on one line with all its cells; join a row a drop split.
 - An upload outside its slot moves into it: an image by its alt text, which names its file. A video carries no name, so ask the user which slot one outside its row fills. A placeholder beside its upload is deleted.
 - Labels, numbers, alt texts and file names agree, and the folder holds one file per slot.
 - Every evidence box is ticked, ticked as `n/a`, or on the user's list.
