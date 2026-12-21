@@ -119,3 +119,19 @@ In Jira:
 - Jira Cloud for GitHub links a PR to the key in its title, and can append a `[<KEY>]: https://…?atlOrigin=…` line to the body. Re-read the body just before editing it, and keep that line.
 - Release PRs list every merged PR's title, so a search for a key finds them too: filter out head branches starting with `release-please--`.
 - Every edit re-runs the PR checks. A run cancelled with "higher priority waiting request" lost to a newer run rather than failing; `gh run rerun <id>` settles it.
+
+### Merged PRs
+
+A merged PR's key still matters while its release notes are unwritten, so a merged PR that no [release](#releases) holds yet is edited when the config's release tool reads something the edit can change. A PR that a release holds keeps its title, since its notes are published.
+
+- **release-please** writes the notes from each squash commit's message, which holds the PR's title at merge, so the new title alone does not reach them. It reads a commit override from the merged PR's body in place of that message, on every run until the release, so the PR also gets one at the end of its body:
+
+  ```text
+  BEGIN_COMMIT_OVERRIDE
+  feat(<KEY>): <the new title's description> (#<n>)
+  END_COMMIT_OVERRIDE
+  ```
+
+  The line is the new title followed by ` (#<n>)`, the PR's own number, as the squash commit's subject ends: release-please takes the note's PR link from it, so a line without it gives a note with no link. The open release PR keeps its old notes until the next push to `main` regenerates them, so edit its line for the PR in the same step: put `**<KEY>:** ` after the line's `* `, as release-please writes a scoped commit, and change nothing else, its `---` lines included. Only a PR based on `main` gets the override: a [stacked PR](#merges-into-main)'s own commit never reaches `main`, and a [hotfix](#hotfixes) skips release-please.
+- **Notes built from PR titles**, such as GitHub's generated release notes, read each title when the release is made, so the new title is enough.
+- **Anything else**, such as notes built from commit messages with no override, notes written by hand, or no release tool: a merged PR keeps its title, and its ticket's description links it.
