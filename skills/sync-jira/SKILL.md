@@ -77,11 +77,11 @@ With **per-change** tracking, classify what is left:
 
 With **high-level** tracking, group what is left: a milestone, or a PRD and its slices, becomes one ticket when its outcome is business-visible, and loose business issues group by theme. Technical issues stay on GitHub; list them as skipped. A ticket keeps its scope: a new issue of the user's in its milestone or theme joins it in step 4, and a teammate's goes on the plan as a scope change.
 
-The config can change which classes get a ticket. Then audit the keys, when the config puts keys on PRs: every open PR tied to a ticket goes on the **PR edits** list for step 5 when its title scope holds none of its tickets' keys, or its body's Jira line misses any of them. A title holds one key, so a PR tied to two tickets passes with either key in its title and both on its Jira line.
+The config can change which classes get a ticket. Then audit the keys, when the config puts keys on PRs: every PR tied to a ticket that is open, or merged and still editable as [Merged PRs](./reference.md#merged-prs) says, goes on the **PR edits** list for step 5 when its title scope holds none of its tickets' keys, or its body's Jira line misses any of them. A merged one also goes on it when the line its release note comes from, or its line in the open release PR, names none of its keys, even with its title fixed, as [Merged PRs](./reference.md#merged-prs) shows. A title holds one key, so a PR tied to two tickets passes with either key in its title and both on its Jira line.
 
 Then audit the assignees. Whoever does a ticket's work, the author of its PRs or, before the first PR, the assignee of its issues, should be its Jira assignee and the GitHub assignee of its issues; a high-level ticket stays the user's while teammates hold some of its issues. By default only a mismatch that involves the user counts: the user's PR under a ticket that is unassigned or assigned to someone else, an issue under the user's ticket that is unassigned or assigned to someone else on GitHub, unless the user approved it as a teammate's part, or an issue assigned to the user under someone else's ticket. Closed issues are left out, since nobody works on them any more. Each goes on the **Assignees** list for step 5, with the fix [Assignees](./reference.md#assignees) gives. Other people's mismatches count only when the text asks.
 
-**Done when** every untracked item is matched, classed or grouped, every open PR missing a key is on the PR edits list, and every assignee mismatch in scope is on the Assignees list.
+**Done when** every untracked item is matched, classed or grouped, every open or editable merged PR missing a key is on the PR edits list, and every assignee mismatch in scope is on the Assignees list.
 
 ## 3. Work out each ticket's status
 
@@ -155,7 +155,7 @@ The plan stays open until the user answers it. When their next message is about 
 
 - Create each approved ticket with the config's fields ([Creating a ticket](./reference.md#creating-a-ticket)), in batches of up to five, with its description complete, and bring it to the status step 3 gave it.
 - Link each new ticket to the tickets it waits on or relates to.
-- Apply each approved PR edit and scope change. Check a new PR title and body against the repository's own checks before `gh pr edit` ([Keys on PRs](./reference.md#keys-on-prs)); a merged PR keeps its title, and its ticket's description links it instead.
+- Apply each approved PR edit and scope change. Check a new PR title and body against the repository's own checks before `gh pr edit` ([Keys on PRs](./reference.md#keys-on-prs)). A merged PR also gets what [Merged PRs](./reference.md#merged-prs) says for the config's release tool, such as a commit override and its line in the open release PR.
 - Apply each approved assignee change, in Jira or on GitHub, as [Assignees](./reference.md#assignees) shows.
 - Apply each approved change to a ticket not assigned to the user in step 4's order, whether or not its assignee changes. A ticket that an approved assignee change gives to the user gets step 4's changes the same way.
 

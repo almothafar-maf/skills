@@ -44,7 +44,7 @@ The first run in a repository drafts its Jira config, `docs/agents/jira.md`, fro
 
 On your own tickets it applies status moves, links, labels and release details, then lists them. It also flags a ticket or issue whose assignee is not the person doing the work, and offers the fix; by default it checks only your own work.
 
-Creating a ticket, editing a PR, changing an assignee, or changing a ticket assigned to someone else or to nobody waits for your go, unless your text already asked for it. That plan opens and closes with a ⏸️ line counting the items that wait for you, numbered so that `go` or `go, drop 3` answers them all, and until you answer, every later reply in the session starts with that line.
+Creating a ticket, editing a PR, changing an assignee, or changing a ticket assigned to someone else or to nobody waits for your go, unless your text already asked for it. Editing a PR includes one that merged without its key while no release holds it yet: its title and body get the key, and so do its release notes when the release tool lets them, through a commit override with release-please or the PR title for notes built from titles. That plan opens and closes with a ⏸️ line counting the items that wait for you, numbered so that `go` or `go, drop 3` answers them all, and until you answer, every later reply in the session starts with that line.
 
 ## Cost
 
