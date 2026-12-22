@@ -1,8 +1,9 @@
 // lib.mjs: helpers shared by scan.mjs and prune.mjs.
 import { spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, realpathSync,
+  rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
@@ -117,25 +118,45 @@ export async function worktrees() {
     prunable: w.prunable !== undefined }));
 }
 
-// Ignored files a worktree removal deletes without asking that may hold local settings or secrets, such as .env, .envrc,
-// prod.key, settings.local.json and docker-compose.override.yml.
-const LOCAL_FILE = /^(\.env(rc|\..*)?|.*\.(pem|key|p12|pfx|jks|keystore|tfvars|tfstate)|\.npmrc|\.pypirc|credentials.*|secrets?\..*)$|(^|[._-])(local|override)([._-]|$)/i;
-// Folders of packages, build output, caches and other repositories: slow to walk, and they hold no settings.
+// Ignored files that tools make again by themselves. Every other ignored file may hold work or secrets, such as a .env,
+// a local database or a key, and a worktree removal deletes it without asking.
+const REGENERABLE = /^(\.DS_Store|Thumbs\.db|desktop\.ini|\.eslintcache|.*\.(pyc|pyo|class|o|obj|tsbuildinfo))$/;
+// Folders of packages, build output and caches: slow to walk, and tools make them again.
 const HEAVY = new Set(['node_modules', 'bower_components', 'vendor', 'Pods', '.venv', 'venv', 'target', 'dist', 'build', 'out',
   '.gradle', '__pycache__', '.next', '.nuxt', '.cache', 'coverage', '.terraform', '.pytest_cache', '.mypy_cache', '.tox', 'bin',
-  'obj', '.dart_tool', 'DerivedData', '.parcel-cache', '.turbo', '.svelte-kit', '.angular', '.git']);
+  'obj', '.dart_tool', 'DerivedData', '.parcel-cache', '.turbo', '.svelte-kit', '.angular']);
 const WALK_LIMIT = 10_000;
-const sameFile = (a, b) => {
+
+// Whether two files hold the same bytes, read a chunk at a time, so a large one never sits in memory whole. The reads
+// are synchronous, so the two buffers serve every call.
+const CHUNK = 1 << 20;
+const buffers = [Buffer.alloc(CHUNK), Buffer.alloc(CHUNK)];
+function sameFile(a, b) {
+  const fds = [];
   try {
-    return statSync(a).size === statSync(b).size && readFileSync(a).equals(readFileSync(b));
+    const [x, y] = [statSync(a), statSync(b, { throwIfNoEntry: false })];
+    if (!y?.isFile() || !x.isFile() || x.size !== y.size) return false;
+    if (x.ino === y.ino && x.dev === y.dev) return true;
+    fds.push(openSync(a, 'r'), openSync(b, 'r'));
+    for (let at = 0; at < x.size;) {
+      const n = readSync(fds[0], buffers[0], 0, CHUNK, at);
+      if (!n || readSync(fds[1], buffers[1], 0, n, at) !== n || !buffers[0].subarray(0, n).equals(buffers[1].subarray(0, n))) {
+        return false;
+      }
+      at += n;
+    }
+    return true;
   } catch {
     return false;
+  } finally {
+    for (const fd of fds) closeSync(fd);
   }
-};
+}
 
-// The local files under an ignored folder, without following symlinks or entering HEAVY folders. Past WALK_LIMIT entries
-// in one worktree it stops and sets budget.capped.
-function localFilesUnder(root, dir, budget) {
+// The files under an ignored folder that a removal could lose, without following symlinks or entering HEAVY folders. A
+// repository inside counts as its .git, as its commits go with the folder. Past WALK_LIMIT entries in one worktree it
+// stops and sets budget.capped.
+function ignoredUnder(root, dir, budget) {
   const found = [];
   const queue = [dir];
   while (queue.length) {
@@ -152,9 +173,10 @@ function localFilesUnder(root, dir, budget) {
         return found;
       }
       const path = join(current, entry.name);
-      if (entry.isDirectory()) {
+      if (entry.name === '.git') found.push(path);
+      else if (entry.isDirectory()) {
         if (!HEAVY.has(entry.name)) queue.push(path);
-      } else if (entry.isFile() && LOCAL_FILE.test(entry.name)) {
+      } else if (entry.isFile() && !REGENERABLE.test(entry.name)) {
         found.push(path);
       }
     }
@@ -162,12 +184,23 @@ function localFilesUnder(root, dir, budget) {
   return found;
 }
 
-// What removing a worktree folder would lose: changed and untracked files, and ignored local files, such as .env,
-// that differ from the main folder's copy, including those inside ignored folders such as .claude/. `capped` means some
-// ignored folders were too big to check in full.
+// Whether a worktree has submodules checked out, as `git worktree remove` judges it: its folder in the git folder holds
+// their repositories, or a submodule in its index has a .git. Removing it deletes their commits and files, which no
+// undo brings back.
+async function hasSubmodules(path) {
+  const gitDir = await gitOut(['-C', path, 'rev-parse', '--absolute-git-dir']).catch(() => null);
+  if (gitDir && statSync(join(gitDir, 'modules'), { throwIfNoEntry: false })?.isDirectory()) return true;
+  const staged = (await git(['-C', path, 'ls-files', '--stage', '-z'], { ok: [0, 128] })).stdout;
+  return staged.split('\0').some((entry) => entry.startsWith('160000 ')
+    && existsSync(join(path, entry.slice(entry.indexOf('\t') + 1), '.git')));
+}
+
+// What removing a worktree folder would lose: changed and untracked files, and ignored files with no identical copy in
+// the main folder, including those inside ignored folders such as .claude/. `capped` means some ignored folders were too
+// big to check in full; `submodules` that it has submodules checked out.
 export async function worktreeState(path, mainPath) {
   const status = await git(['-C', path, 'status', '--porcelain=v1', '-z', '--ignored=matching'], { ok: [0, 128] });
-  const state = { modified: [], untracked: [], localFiles: [], capped: false,
+  const state = { modified: [], untracked: [], localFiles: [], capped: false, submodules: false,
     error: status.code === 0 ? null : firstLine(status.stderr) };
   const budget = { left: WALK_LIMIT, capped: false };
   const fields = status.stdout.split('\0');
@@ -177,16 +210,52 @@ export async function worktreeState(path, mainPath) {
     const file = entry.slice(3);
     if (entry.startsWith('!!')) {
       let candidates = [];
-      if (!file.endsWith('/')) candidates = LOCAL_FILE.test(basename(file)) ? [file] : [];
-      else if (!HEAVY.has(basename(file))) candidates = localFilesUnder(path, file, budget);
+      if (file.endsWith('/')) {
+        if (!HEAVY.has(basename(file))) candidates = ignoredUnder(path, file, budget);
+      } else if (!REGENERABLE.test(basename(file)) && lstatSync(join(path, file), { throwIfNoEntry: false })?.isFile()) {
+        candidates = [file];
+      }
       for (const local of candidates) if (!sameFile(join(path, local), join(mainPath, local))) state.localFiles.push(local);
     } else if (entry.startsWith('??')) state.untracked.push(file);
     else state.modified.push(file);
     if (/^(?:[RC].|.[RC])/.test(entry)) i++;
   }
   state.capped = budget.capped;
+  if (!state.error) state.submodules = await hasSubmodules(path);
   return state;
 }
+
+// The real path of a path whose end may be missing: the deepest folder that exists, resolved, then the rest.
+function forgiving(path) {
+  let head = resolve(path);
+  const rest = [];
+  while (!existsSync(head) && dirname(head) !== head) {
+    rest.unshift(basename(head));
+    head = dirname(head);
+  }
+  return join(real(head), ...rest);
+}
+
+// Whether the git folder of a worktree whose folder is missing holds the repositories of its submodules. Removing the
+// record deletes that git folder, and with it their commits, which no undo brings back.
+export function recordHasModules(common, rawPath) {
+  const root = join(common, 'worktrees');
+  const want = forgiving(rawPath);
+  for (const id of existsSync(root) ? readdirSync(root) : []) {
+    let target;
+    try {
+      target = readFileSync(join(root, id, 'gitdir'), 'utf8').trim().replace(/\/\.git$/, '');
+    } catch {
+      continue;
+    }
+    if (forgiving(resolve(root, id, target)) === want) return existsSync(join(root, id, 'modules'));
+  }
+  return false;
+}
+
+// Up to `max` paths as code, then how many more.
+export const listFiles = (files, max) => `${files.slice(0, max).map((file) => `\`${file}\``).join(', ')}${files.length > max
+  ? `, +${files.length - max} more` : ''}`;
 
 // gh, retried: through the hourly rate limit by sleeping until it resets, and through other errors three times.
 export async function gh(args, { input } = {}) {

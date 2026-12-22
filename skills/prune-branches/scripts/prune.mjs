@@ -5,19 +5,20 @@
 //
 // <ids> are plan IDs such as A3, ranges such as C2-C4, or a whole tier: A, B or C, separated by spaces or commas.
 // --check prints what a run would do and changes nothing. --force <ids> lets those worktrees go with the uncommitted
-// changes and ignored local files a --check run listed; a worktree whose files changed since that check is skipped.
+// changes and ignored files a --check run listed; a worktree whose files changed since that check is skipped.
 // --auto-delete <remote> turns on GitHub's deletion of merged branches for that remote's repository.
 //
 // Long-lived branches are refused whatever the plan says. Anything that changed since the scan is skipped: a branch or
-// worktree that moved, a PR closed, reopened or active again, a branch that became the head or base of an open PR. Before
-// deleting anything it copies the commits it deletes into a bundle beside the plan, and as it goes it writes undo.sh
-// there, which restores the branches, worktrees, PRs, stashes and the setting. Files never committed in a removed
-// worktree cannot come back.
+// worktree that moved, a PR closed, reopened or active again, a branch that became the head or base of an open PR, and a
+// branch judged merged when the branch it was judged against, such as main, was rewritten since. Before deleting
+// anything it copies the commits it deletes into a bundle beside the plan, and as it goes it writes undo.sh there,
+// which restores the branches, worktrees, PRs, stashes and the setting. Files never committed in a removed worktree
+// cannot come back.
 import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { fetchConfig, firstLine, gateOf, git, gitOut, graphql, plural, pool, quote, real, run, sameRepoUrl, scratchRepo,
-  size, worktreeState, worktrees } from './lib.mjs';
+import { fetchConfig, firstLine, gateOf, git, gitOut, graphql, listFiles, plural, pool, quote, real, recordHasModules, run,
+  sameRepoUrl, scratchRepo, size, worktreeState, worktrees } from './lib.mjs';
 
 const usage = 'usage: node prune.mjs <plan.json> <ids>... [--check] [--force <ids>] [--auto-delete <remote>]...';
 const opt = { check: false, ids: [], force: [], autoDelete: [] };
@@ -52,7 +53,7 @@ try {
 } catch (error) {
   fail(`Cannot read the plan: ${firstLine(error.message)}`);
 }
-if (plan.version !== 1) fail('This plan comes from another version of scan.mjs; scan again.');
+if (plan.version !== 2) fail('This plan comes from another version of scan.mjs; scan again.');
 const hours = (Date.now() - Date.parse(plan.created)) / 3_600_000;
 if (!(hours < 24)) fail(`This plan is ${Math.floor(hours)} hours old; scan again.`);
 try {
@@ -112,6 +113,23 @@ const offers = opt.autoDelete.map((name) => plan.autoDeleteOffers.find((offer) =
 
 const refSha = async (ref) => (await git(['rev-parse', '--verify', '--quiet', ref], { ok: [0, 1] })).stdout.trim();
 const branchOf = (a) => (a.type === 'remote' ? a.name : a.branch);
+const errorText = (error) => firstLine(error.stderr || error.message);
+
+let scratch = null;
+let scratchReady = null;
+let scratchEnv = {};
+process.on('exit', () => scratch && rmSync(scratch, { recursive: true, force: true }));
+for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => process.exit(130));
+
+// Git in a scratch repository, made on first use, that reads this one's objects and fetches without changing it.
+async function sgit(more, options = {}) {
+  scratchReady ??= (async () => {
+    scratchEnv = await fetchConfig();
+    scratch = await scratchRepo(plan.common);
+  })();
+  await scratchReady;
+  return git([`--git-dir=${scratch}`, '-c', 'gc.auto=0', ...more], { ...options, env: { ...scratchEnv, ...options.env } });
+}
 
 // What a remote holds now: its branches and default branch and, on GitHub, the open PRs that have each branch to delete
 // as their head, from any repository, or as their base. `reason` stops every action on the remote; `noDelete` stops
@@ -122,7 +140,7 @@ async function remoteNow(name, branches) {
   const url = await gitOut(['remote', 'get-url', name]).catch(() => null);
   if (!r || url !== r.url) return { ...now, reason: `\`${name}\` points elsewhere now; scan again` };
   const listed = await git(['ls-remote', '--symref', name, 'HEAD', 'refs/heads/*'], { ok: [0, 128] });
-  if (listed.code !== 0) return { ...now, reason: `could not reach \`${name}\`: ${firstLine(listed.stderr)}` };
+  if (listed.code !== 0) return { ...now, reason: `could not reach \`${name}\`: ${firstLine(listed.stderr)}`, unreachable: true };
   for (const line of listed.stdout.split('\n')) {
     const symref = line.match(/^ref: refs\/heads\/(.+)\tHEAD$/);
     const head = line.match(/^([0-9a-f]+)\trefs\/heads\/(.+)$/);
@@ -165,44 +183,102 @@ const heldBy = new Map(trees.filter((w) => w.branch).map((w) => [w.branch, w.pat
 const actions = items.flatMap((item) => item.actions);
 const leaving = new Set(actions.flatMap((a) => (a.type === 'worktree' ? [a.path] : a.type === 'worktree-prune' ? a.paths : []))
   .map(real));
+// The remotes the chosen items act on or were judged merged against, as they are now.
 const remotesNow = new Map();
-for (const name of new Set(actions.map((a) => a.remote).filter(Boolean))) {
+for (const name of new Set([...actions.map((a) => a.remote), ...items.map((item) => item.judgedOn)].filter(Boolean))) {
   const branches = actions.filter((a) => a.remote === name && (a.type === 'remote' || a.type === 'close-pr')).map(branchOf);
   remotesNow.set(name, await remoteNow(name, [...new Set(branches)]));
+}
+
+// Why the items judged merged against a remote's branches must stay: a branch the scan judged them against, such as main,
+// develop or a fork's parent, was rewritten or deleted since, so their code may be gone from it. A branch that only moved
+// on still holds it.
+async function baseProblem(name) {
+  const r = plan.remotes.find((remote) => remote.name === name);
+  const now = remotesNow.get(name);
+  for (const [i, base] of (r?.bases ?? []).entries()) {
+    let live;
+    if (base.url === r.url) {
+      // A scan that could not reach the remote judged against this repository's copy of its branches.
+      if (now.unreachable && r.offline) live = await refSha(`refs/remotes/${name}/${base.branch}`) || null;
+      else if (now.reason) return now.reason;
+      else live = now.heads.get(base.branch) ?? null;
+    } else {
+      const listed = await git(['ls-remote', base.url, `refs/heads/${base.branch}`], { ok: [0, 128] });
+      if (listed.code !== 0) return `could not reach ${base.label}: ${firstLine(listed.stderr)}`;
+      live = listed.stdout.split('\n').map((line) => line.split('\t')).find(([, ref]) => ref === `refs/heads/${base.branch}`)?.[0]
+        ?? null;
+    }
+    if (live === base.sha) continue;
+    if (!live) return `${base.label} is gone since the scan; scan again`;
+    let ancestor = await sgit(['merge-base', '--is-ancestor', base.sha, live], { ok: [0, 1, 128] });
+    if (ancestor.code === 128) {
+      const ref = `refs/live/${name}/${i}`;
+      const fetched = await sgit(['fetch', '-q', '--no-tags', base.url, `+refs/heads/${base.branch}:${ref}`], { ok: [0, 1, 128] });
+      if (fetched.code !== 0) return `could not reach ${base.label}: ${firstLine(fetched.stderr)}`;
+      ancestor = await sgit(['merge-base', '--is-ancestor', base.sha, ref], { ok: [0, 1, 128] });
+    }
+    if (ancestor.code !== 0) return `${base.label} was rewritten since the scan; scan again`;
+  }
+  return null;
+}
+const baseProblems = new Map();
+for (const name of new Set(items.map((item) => item.judgedOn).filter(Boolean))) {
+  const problem = await baseProblem(name).catch((error) => `could not check the branches of \`${name}\`: ${errorText(error)}`);
+  baseProblems.set(name, problem);
 }
 const outDir = dirname(planPath);
 const recordsDir = join(real(plan.common), 'prune-branches');
 const longLived = (name) => `\`${name}\` is a long-lived branch, which prune-branches never deletes`;
 const prList = (prs) => prs.map((pr) => `#${pr.number}`).join(', ');
 
+// Why a worktree record whose folder is missing must stay, or null when it can go.
+function recordProblem(a, w, path) {
+  if (!w.prunable) return `the folder ${path} is back; scan again`;
+  if (a.heads[path] !== w.sha) return `the worktree record of ${path} moved to another commit since the scan; scan again`;
+  if (recordHasModules(plan.common, path)) {
+    return 'its git folder holds the repositories of its submodules, which no undo brings back; remove it yourself';
+  }
+  return null;
+}
+
+// {state, dirty, force, needsForce} for a worktree that can go, or {skip} with the reason it must stay.
+async function checkWorktree(a, w) {
+  if (w.main) return { skip: 'it is the main folder of the repository' };
+  if (w.path === real(plan.top)) return { skip: 'the clean-up runs from this folder' };
+  if (w.prunable) return { skip: 'its folder is missing; the next scan offers to forget it' };
+  if (w.locked) return { skip: `it is locked: ${w.locked}` };
+  if (w.sha !== a.sha || w.branch !== a.branch) return { skip: 'it moved to another commit or branch since the scan; scan again' };
+  const state = await worktreeState(w.path, mainPath);
+  if (state.error) return { skip: `could not read it: ${state.error}` };
+  if (state.submodules) {
+    return { skip: 'it has submodules checked out, whose own commits and files no undo brings back; remove it yourself' };
+  }
+  if (state.capped) return { skip: 'it holds ignored folders too big to check file by file; remove it yourself' };
+  const dirty = [...state.modified, ...state.untracked];
+  // Git refuses a worktree with changes unless forced; the checks here stand in for its own.
+  return { state, dirty, force: dirty.length > 0, needsForce: dirty.length + state.localFiles.length > 0 };
+}
+
 // {} when an action can go ahead, {gone} when it is done already, {skip} with the reason when it must not.
 async function check(a) {
   if (a.type === 'worktree-prune') {
     const paths = [];
+    const saves = [];
     for (const path of a.paths) {
       const w = trees.find((tree) => tree.rawPath === path);
       if (!w) continue;
-      if (!w.prunable) return { skip: `the folder ${path} is back; scan again` };
+      const problem = recordProblem(a, w, path);
+      if (problem) return { skip: problem };
       paths.push(path);
+      // A detached record may hold the last reference to its commit.
+      if (!w.branch) saves.push(w.sha);
     }
-    return paths.length ? { paths } : { gone: true };
+    return paths.length ? { paths, saves } : { gone: true };
   }
   if (a.type === 'worktree') {
-    const path = real(a.path);
-    const w = treeAt.get(path);
-    if (!w) return { gone: true };
-    if (w.main) return { skip: 'it is the main folder of the repository' };
-    if (path === real(plan.top)) return { skip: 'the clean-up runs from this folder' };
-    if (w.prunable) return { skip: 'its folder is missing; the next scan offers to forget it' };
-    if (w.locked) return { skip: `it is locked: ${w.locked}` };
-    if (w.sha !== a.sha || w.branch !== a.branch) return { skip: 'it moved to another commit or branch since the scan; scan again' };
-    const state = await worktreeState(path, mainPath);
-    if (state.error) return { skip: `could not read it: ${state.error}` };
-    const dirty = [...state.modified, ...state.untracked];
-    const submodules = existsSync(join(path, '.gitmodules'));
-    // Git refuses a worktree with changes or submodules unless forced; the checks here stand in for its own.
-    return { state, dirty, submodules, force: dirty.length > 0 || submodules,
-      needsForce: dirty.length + state.localFiles.length > 0 || state.capped };
+    const w = treeAt.get(real(a.path));
+    return w ? checkWorktree(a, w) : { gone: true };
   }
   if (a.type === 'local') {
     if (gateOf(a.name, plan.gateExtra)) return { skip: longLived(a.name) };
@@ -256,33 +332,37 @@ async function check(a) {
   return { skip: `unknown action ${a.type}` };
 }
 
-const listFiles = (files) => `${files.slice(0, 5).map((file) => `\`${file}\``).join(', ')}${files.length > 5
-  ? `, +${files.length - 5} more` : ''}`;
 function loses({ dirty, state }) {
-  return [dirty.length ? `${plural(dirty.length, 'uncommitted change')} (${listFiles(dirty)})` : '',
-    state.localFiles.length ? `ignored ${listFiles(state.localFiles)}, which ${state.localFiles.length === 1 ? 'differs'
-      : 'differ'} from the main folder's` : '',
-    state.capped ? 'ignored folders too big to check file by file' : ''].filter(Boolean).join(' and ');
+  return [dirty.length ? `${plural(dirty.length, 'uncommitted change')} (${listFiles(dirty, 5)})` : '',
+    state.localFiles.length ? `ignored ${listFiles(state.localFiles, 5)}, with no identical copy in the main folder` : '']
+    .filter(Boolean).join(' and ');
 }
 
-// The files a worktree would lose, as they are: the paths, sizes and times of its changed, untracked and ignored local
-// files. --force covers them only as a --check run saw them, so a file written or changed after the check is never
-// deleted unseen.
+// The files a worktree would lose, as they are: the paths, modes, sizes and times of its changed, untracked and ignored
+// local files, and of everything inside an untracked folder, such as a repository cloned into it, which status lists as
+// the folder alone. A worktree is removed only while they are as its check saw them, and --force covers them only as a
+// --check run saw them, so a file written or changed after a check is never deleted unseen.
+const PRINT_LIMIT = 100_000;
 async function fingerprint(path, state) {
   const status = (await git(['-C', path, 'status', '--porcelain=v1', '-z', '--untracked-files=all'])).stdout;
   const fields = status.split('\0');
-  const files = [...state.localFiles];
+  const queue = [...state.localFiles];
   for (let i = 0; i < fields.length; i++) {
     if (!fields[i]) continue;
-    files.push(fields[i].slice(3));
+    queue.push(fields[i].slice(3));
     if (/^(?:[RC].|.[RC])/.test(fields[i])) i++;
   }
-  const hash = createHash('sha256').update(`${status}\0${state.capped}`);
-  for (const file of files) {
+  const hash = createHash('sha256').update(status);
+  for (let i = 0; i < queue.length; i++) {
+    if (i === PRINT_LIMIT) {
+      return { problem: 'it holds a folder too big to check file by file, such as a repository cloned into it; remove it yourself' };
+    }
+    const file = queue[i].replace(/\/$/, '');
     const stat = lstatSync(join(path, file), { throwIfNoEntry: false });
-    hash.update(`\0${file}\0${stat ? `${stat.size} ${stat.mtimeMs}` : 'gone'}`);
+    hash.update(`\0${file}\0${stat ? `${stat.mode} ${stat.size} ${stat.mtimeMs}` : 'gone'}`);
+    if (stat?.isDirectory()) queue.push(...readdirSync(join(path, file)).sort().map((name) => join(file, name)));
   }
-  return hash.digest('hex');
+  return { hash: hash.digest('hex') };
 }
 
 const checkedPath = join(outDir, 'checked.json');
@@ -293,14 +373,17 @@ try {
   // No check has run for this plan yet.
 }
 
-// Why a worktree that would lose files must stay, or nothing when it can go.
+// Why a worktree must stay, or nothing when it can go. Notes the fingerprint of its files, to compare just before removal.
 async function forceGate(item, a) {
+  let print;
   try {
-    a.check.print = await fingerprint(a.path, a.check.state);
+    print = await fingerprint(a.path, a.check.state);
   } catch (error) {
-    return `could not read it: ${firstLine(error.stderr || error.message)}`;
+    return `could not read it: ${errorText(error)}`;
   }
-  if (opt.check) return null;
+  if (print.problem) return print.problem;
+  a.check.print = print.hash;
+  if (opt.check || !a.check.needsForce) return null;
   if (!forced.has(item.id)) return `it has ${loses(a.check)}; confirm to delete them`;
   const seen = checked[`${item.id} ${a.path}`];
   if (!seen) return 'no --check run showed its files, so --force cannot cover them';
@@ -310,12 +393,14 @@ async function forceGate(item, a) {
 await pool(items, 8, async (item) => {
   for (const a of item.actions) {
     a.check = await check(a);
-    if (!a.check.skip && a.check.needsForce) a.check.skip = await forceGate(item, a);
+    if (!a.check.skip && a.check.state) a.check.skip = await forceGate(item, a);
     if (a.check.skip) {
       item.skip = a.check.skip;
       break;
     }
   }
+  const base = item.judgedOn && baseProblems.get(item.judgedOn);
+  if (base && !item.skip && !item.actions.every((a) => a.check.gone)) item.skip = base;
   item.gone = !item.skip && item.actions.every((a) => a.check.gone);
 });
 
@@ -332,8 +417,7 @@ function describe(item) {
         : `forget ${a.check.paths.length} missing worktree folders`;
     }
     if (a.type === 'worktree') {
-      return `remove the folder ${a.path}${a.check.needsForce ? `, deleting ${loses(a.check)}` : ''}${a.check.submodules
-        ? ' and its submodules' : ''}`;
+      return `remove the folder ${a.path}${a.check.needsForce ? `, deleting ${loses(a.check)}` : ''}`;
     }
     if (a.type === 'local') return 'delete the local branch';
     if (a.type === 'remote') return `delete it on \`${a.remote}\``;
@@ -350,7 +434,8 @@ function describe(item) {
 
 if (opt.check) {
   const go = items.filter(ready);
-  const prints = go.flatMap((item) => item.actions.filter((a) => a.check.print).map((a) => [`${item.id} ${a.path}`, a.check.print]));
+  const prints = go.flatMap((item) => item.actions.filter((a) => a.check.needsForce && a.check.print)
+    .map((a) => [`${item.id} ${a.path}`, a.check.print]));
   if (prints.length) writeFileSync(checkedPath, JSON.stringify({ ...checked, ...Object.fromEntries(prints) }));
   const lines = ['**About to do**, nothing changed yet:', ...go.map(describe),
     ...offers.map((offer) => `- turn on auto-delete of merged branches for \`${offer.repo}\``)];
@@ -389,24 +474,17 @@ function writeUndo() {
   }
 }
 
-let scratch = null;
-process.on('exit', () => scratch && rmSync(scratch, { recursive: true, force: true }));
-for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => process.exit(130));
-
 // Copies the commits the run deletes into a bundle, so undo.sh can bring them back after git has collected them.
 // Returns the bundle's path, or null when every one of them is in a default branch, and the commits it could not get.
 async function saveCommits(list, path) {
   const wanted = new Map();
   for (const { a } of list) {
     if (a.type === 'tracking') for (const ref of a.check.refs) wanted.set(ref.sha, null);
+    else if (a.type === 'worktree-prune') for (const sha of a.check.saves) wanted.set(sha, null);
     else if (a.type === 'local' || a.type === 'stash' || (a.type === 'worktree' && !a.branch)) wanted.set(a.sha, null);
     else if (a.type === 'remote' || a.type === 'close-pr') wanted.set(a.sha, a);
   }
   if (!wanted.size) return { path: null, missing: [] };
-  const env = await fetchConfig();
-  scratch = await scratchRepo(plan.common);
-  const sgit = (more, options = {}) => git([`--git-dir=${scratch}`, '-c', 'gc.auto=0', ...more],
-    { ...options, env: { ...env, ...options.env } });
   const commitOf = async (rev) => (await sgit(['rev-parse', '--verify', '--quiet', `${rev}^{commit}`], { ok: [0, 1, 128] }))
     .stdout.trim();
   const present = async () => new Set((await sgit(['cat-file', '--batch-check'], { input: `${[...wanted.keys()].join('\n')}\n` }))
@@ -433,14 +511,15 @@ async function saveCommits(list, path) {
   if (!shas.length) return { path: null, missing };
   await sgit(['update-ref', '--stdin'], { input: shas.map((sha, i) => `create refs/undo/${i} ${sha}\n`).join('') });
   // The default branches stay, so the bundle leaves out what they hold: up to where this repository's copy of each and
-  // the remote's branch agree. A copy left on commits the remote has since rewound loses them at the next fetch, and the
-  // bundle has to hold them. With the remote out of reach, the copy is all there is to go on.
+  // the remote's branch as it is now agree. A copy left on commits the remote has since rewound loses them at the next
+  // fetch, and the bundle has to hold them. With the remote out of reach, the copy is all there is to go on.
   const bases = [];
   for (const [i, r] of plan.remotes.entries()) {
     const copy = r.default ? await refSha(`refs/remotes/${r.name}/${r.default}`) : '';
     if (!copy) continue;
-    let now = r.defaultSha ? await commitOf(r.defaultSha) : '';
-    if (r.defaultSha && !now) {
+    const target = remotesNow.get(r.name)?.heads.get(r.default) ?? r.defaultSha;
+    let now = target ? await commitOf(target) : '';
+    if (target && !now) {
       await sgit(['fetch', '-q', '--no-tags', r.url, `+refs/heads/${r.default}:refs/bases/${i}`], { ok: [0, 1, 128] });
       now = await commitOf(`refs/bases/${i}`);
     }
@@ -459,7 +538,6 @@ const of = (type) => items.filter(ready).flatMap((item) => item.actions.filter((
 const fault = (item, reason) => {
   item.failed ??= reason;
 };
-const errorText = (error) => firstLine(error.stderr || error.message);
 const done = { worktrees: 0, local: 0, remote: new Map(), prs: 0, stashes: 0, tracking: 0, cleanups: 0, settings: [] };
 const forgotten = new Set();
 const problems = [];
@@ -474,26 +552,50 @@ try {
   fail(`Could not copy the commits for undo, so nothing was changed: ${error.message}`);
 }
 for (const { item, a } of all) {
-  const shas = a.type === 'tracking' ? a.check.refs.map((ref) => ref.sha) : [a.sha];
+  const shas = a.type === 'tracking' ? a.check.refs.map((ref) => ref.sha) : a.type === 'worktree-prune' ? a.check.saves : [a.sha];
   if (shas.some((sha) => saved.missing.includes(sha))) item.skip ??= 'could not copy its commits for undo, so it was left';
 }
 if (saved.path) undo.commits.push(`git bundle unbundle ${quote(saved.path)} >/dev/null`);
 
-// A worktree record whose folder is missing goes on its own: `git worktree prune` would take every such record.
+// Worktrees and records are checked again just before they go, as files may change while the commits are copied. A
+// worktree record whose folder is missing goes on its own: `git worktree prune` would take every such record.
 for (const { item, a } of of('worktree-prune')) {
   for (const path of a.check.paths) {
     if (forgotten.has(path)) continue;
+    const w = (await worktrees()).find((tree) => tree.rawPath === path);
+    if (!w) continue;
+    const problem = recordProblem(a, w, path);
+    if (problem) {
+      fault(item, problem);
+      break;
+    }
     const removed = await git(['worktree', 'remove', path], { ok: [0, 128] });
     if (removed.code !== 0) {
       fault(item, firstLine(removed.stderr));
       break;
     }
     forgotten.add(path);
+    if (!w.branch) {
+      undo.worktrees.push(`git worktree add --detach ${quote(path)} ${w.sha}`);
+      writeUndo();
+    }
   }
 }
 
 for (const { item, a } of of('worktree')) {
-  const removed = await git(['worktree', 'remove', ...(a.check.force ? ['--force'] : []), a.path], { ok: [0, 128] });
+  const w = (await worktrees()).find((tree) => tree.path === real(a.path));
+  if (!w) continue;
+  const live = await checkWorktree(a, w);
+  let skip = live.skip;
+  if (!skip) {
+    const print = await fingerprint(w.path, live.state).catch((error) => ({ problem: `could not read it: ${errorText(error)}` }));
+    skip = print.problem ?? (print.hash === a.check.print ? null : 'its files changed since they were checked; run the check again');
+  }
+  if (skip) {
+    item.skip ??= skip;
+    continue;
+  }
+  const removed = await git(['worktree', 'remove', ...(live.force ? ['--force'] : []), a.path], { ok: [0, 128] });
   if (removed.code !== 0) {
     fault(item, firstLine(removed.stderr));
     continue;

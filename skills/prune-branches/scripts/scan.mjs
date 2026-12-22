@@ -22,8 +22,8 @@
 // one, and gh signed in for GitHub remotes; other remotes get git-only checks.
 import { existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { age, ago, daysSince, fetchConfig, firstLine, gateOf, gh, git, gitOut, githubRepo, graphql, plural, pool, real, run,
-  sameRepoUrl, scratchRepo, size, worktreeState, worktrees } from './lib.mjs';
+import { age, ago, daysSince, fetchConfig, firstLine, gateOf, gh, git, gitOut, githubRepo, graphql, listFiles, plural, pool, quote,
+  real, recordHasModules, run, sameRepoUrl, scratchRepo, size, worktreeState, worktrees } from './lib.mjs';
 
 const usage = 'usage: node scan.mjs [--sync] [--remote <name,...>] [--days <n>] [--behind <n>] [--grace <n>] '
   + '[--everyone] [--only <local,remote,worktrees,stashes>] [--keep <glob>]... [--in-use <folder>]... [--out <dir>]';
@@ -122,7 +122,6 @@ const usedAt = new Map();
 async function inspectWorktree(w, mainPath) {
   Object.assign(w, await worktreeState(w.path, mainPath));
   w.lastUsed = usedAt.has(w.path) ? usedAt.get(w.path) : await lastUse(w.path);
-  w.submodules = existsSync(join(w.path, '.gitmodules'));
 }
 
 // Such as "2 changed files, 1 untracked folder"; status lists a new folder as one entry.
@@ -397,6 +396,8 @@ async function judgeTip(r, b) {
     const into = `\`${exact.baseRefName}\``;
     const baseSha = sameRepo(r, exact) && gateOf(exact.baseRefName, gateExtra) ? r.branches.get(exact.baseRefName)?.sha : null;
     if (baseSha && IN_DEFAULT.has((await contentAgainst(b.sha, baseSha)).state)) {
+      // prune.mjs checks this branch too before deleting, as it does the default branch.
+      (r.gateBases ??= new Map()).set(exact.baseRefName, baseSha);
       return verdict('A', 'pr-merged', `#${exact.number} merged into ${into}`, { pr: exact });
     }
     return verdict('B', 'merged-elsewhere', `#${exact.number} merged into ${into}, not ${def}`, { pr: exact, lost: c.lost });
@@ -491,7 +492,8 @@ const syncNotes = [];
 if (opt.sync) {
   progress('Syncing');
   for (const r of remotes) {
-    const fetched = await git(['fetch', '--quiet', r.name], { ok: [0, 1, 128] });
+    // Without --no-prune, fetch.prune would drop the tracking refs of deleted branches now, before anyone chose to.
+    const fetched = await git(['fetch', '--quiet', '--no-prune', r.name], { ok: [0, 1, 128] });
     if (fetched.code !== 0) syncNotes.push(`could not fetch \`${r.name}\`: ${firstLine(fetched.stderr)}`);
   }
 }
@@ -544,7 +546,8 @@ if (opt.sync) {
           syncNotes.push(`\`${b.name}\` not synced: uncommitted changes in ${b.worktree}`);
           continue;
         }
-        await git(['-C', b.worktree, 'merge', '--ff-only', '--quiet', target]);
+        // A merge overwrites ignored files, such as a .env, that the new commits track, unless told not to.
+        await git(['-C', b.worktree, 'merge', '--ff-only', '--no-overwrite-ignore', '--quiet', target]);
       } else {
         await git(['update-ref', '-m', 'prune-branches: fast-forward', `refs/heads/${b.name}`, target, b.sha]);
       }
@@ -640,6 +643,8 @@ const prOf = (v) => (v.pr ? { number: v.pr.number, title: v.pr.title, state: v.p
 // Without --everyone, teammates' unmerged branches stay out of the plan; anyone's merged ones are offered.
 const outOfScope = (tier, isMine, unrelated) => !opt.everyone && (tier === 'B' || tier === 'C') && !isMine && !unrelated;
 const remoteAction = ({ r, b }) => ({ type: 'remote', remote: r.name, name: b.name, sha: b.sha });
+// The remote whose branches a merged verdict rests on, which prune.mjs checks were not rewritten since.
+const judgedOn = (v, r) => (v.tier === 'A' ? r?.name ?? null : null);
 // A fork's branch may hold a PR into the parent repository, so the PR's own repository is the one to close it in.
 const closeAction = (r, v, b) => ({ type: 'close-pr', remote: r.name, host: r.github?.host,
   repo: v.pr.baseRepository?.nameWithOwner ?? r.full, number: v.pr.number, branch: b.name, sha: b.sha, idle: v.idle,
@@ -664,11 +669,42 @@ const unrelatedCopy = (remote) => (remote?.v.code === 'unrelated'
 // Worktrees, each with the branch it holds.
 if (opt.only.has('worktrees')) {
   const linked = allTrees.filter((w) => !w.main && !w.bare);
-  const gone = linked.filter((w) => w.prunable);
-  if (gone.length) {
-    add({ tier: 'A', code: 'worktree-prune', kind: 'prune', label: `${gone.length} worktree record${gone.length === 1 ? '' : 's'}`,
-      where: ['worktrees'], why: `folders missing, deleted or on a drive not mounted now: ${gone.map((w) => w.rawPath).join(', ')}`,
-      mine: true, actions: [{ type: 'worktree-prune', paths: gone.map((w) => w.rawPath) }] });
+  // A record whose folder is missing can go unless it is the last reference to commits not in the default branch, or
+  // its git folder holds the repositories of submodules.
+  const forget = [];
+  for (const w of linked.filter((tree) => tree.prunable)) {
+    const label = w.branch ?? `(detached ${w.sha.slice(0, 7)})`;
+    const missing = `its folder ${w.rawPath} is missing`;
+    if (recordHasModules(common, w.rawPath)) {
+      add({ tier: 'K', code: 'submodules', kind: 'prune', label, where: ['worktrees'], why: `${missing}, and its git folder `
+        + 'holds the repositories of its submodules', hint: `The worktree record of ${w.rawPath} holds the repositories of `
+        + `its submodules, so the clean-up leaves it; \`git worktree remove ${quote(w.rawPath)}\` deletes it with them.`,
+      mine: true, actions: [] });
+      continue;
+    }
+    if (w.branch) {
+      forget.push(w);
+      continue;
+    }
+    const c = await content(home, w.sha);
+    if (c.state === 'unknown') {
+      add({ tier: 'K', code: 'unknown', kind: 'prune', label, where: ['worktrees'], why: `${missing}; could not compare `
+        + `with the default branch: ${c.error}`, mine: true, actions: [] });
+    } else if (IN_DEFAULT.has(c.state)) {
+      forget.push(w);
+    } else {
+      add({ tier: 'B', code: 'detached', kind: 'prune', label, where: ['worktrees'], why: `${missing}; detached at a commit `
+        + 'not in the default branch', lost: c.lost, mine: true,
+      date: Number(await sgitOut(['log', '-1', '--format=%ct', w.sha]).catch(() => 0)) * 1000 || null,
+      actions: [{ type: 'worktree-prune', paths: [w.rawPath], heads: { [w.rawPath]: w.sha } }] });
+    }
+  }
+  if (forget.length) {
+    add({ tier: 'A', code: 'worktree-prune', kind: 'prune', label: plural(forget.length, 'worktree record'),
+      where: ['worktrees'], why: `folders missing, deleted or on a drive not mounted now: ${forget.map((w) => w.rawPath)
+        .join(', ')}`, mine: true, judgedOn: forget.some((w) => !w.branch) ? home.name ?? null : null,
+      actions: [{ type: 'worktree-prune', paths: forget.map((w) => w.rawPath),
+        heads: Object.fromEntries(forget.map((w) => [w.rawPath, w.sha])) }] });
   }
   const live = linked.filter((w) => !w.prunable);
   const mainPath = allTrees.find((w) => w.main)?.path ?? top;
@@ -691,10 +727,8 @@ if (opt.only.has('worktrees')) {
     let { tier, code } = v;
     const why = [v.why];
     let branchStays = false;
-    const shown = (w.localFiles ?? []).slice(0, 3).map((file) => `\`${file}\``).join(', ');
-    const localNote = w.localFiles?.length ? `ignored ${shown}${w.localFiles.length > 3 ? ', …' : ''} `
-      + `${w.localFiles.length === 1 ? 'differs' : 'differ'} from the main folder's` : null;
-    const fileNotes = [localNote, w.capped ? 'ignored folders too big to check in full' : null].filter(Boolean);
+    const fileNotes = w.localFiles?.length ? [`ignored ${listFiles(w.localFiles, 3)}, with no identical copy in the main folder`]
+      : [];
     if (w.path === top) {
       [tier, code] = ['K', 'here'];
       why.unshift('you are working here');
@@ -718,8 +752,17 @@ if (opt.only.has('worktrees')) {
       else if (w.lastUsed && Date.now() - w.lastUsed < 86_400_000) why.push(`used ${ago(w.lastUsed)}`);
       if (why.length > 1 && tier === 'A') tier = 'B';
     }
-    const actions = [{ type: 'worktree', path: w.rawPath, branch: w.branch, sha: w.sha, dirty, localFiles: w.localFiles ?? [],
-      submodules: w.submodules }];
+    // Removing these would delete what no check here covers: submodules' own commits and files, or more ignored files
+    // than were checked one by one.
+    let hint = null;
+    if (tier !== 'K' && (w.submodules || w.capped)) {
+      [tier, code] = ['K', w.submodules ? 'submodules' : 'too-big'];
+      const what = w.submodules ? 'has submodules checked out' : 'holds ignored folders too big to check file by file';
+      why.unshift(what);
+      hint = `The worktree ${w.rawPath} ${what}, so the clean-up leaves it; \`git worktree remove `
+        + `${w.submodules || dirty.length ? '--force ' : ''}${quote(w.rawPath)}\` removes it.`;
+    }
+    const actions = [{ type: 'worktree', path: w.rawPath, branch: w.branch, sha: w.sha, dirty, localFiles: w.localFiles ?? [] }];
     const where = ['worktree'];
     let remote = null;
     if (w.branch && !branchStays) {
@@ -736,8 +779,8 @@ if (opt.only.has('worktrees')) {
     if (w.branch) joined.add(`local/${w.branch}`);
     add({ tier, code, kind: 'worktree', label: w.branch ?? `(detached ${w.sha.slice(0, 7)})`, where, path: w.rawPath,
       why: why.join('; '), lost: branchStays ? null : v.lost, pr: prOf(v), date, owner: 'you', mine: true, dirty, actions,
-      sizeOf: tier === 'K' ? null : w.path, closePr: v.closePr && remote ? closeAction(remote.r, v, remote.b) : null,
-      ...unrelatedCopy(remote) });
+      sizeOf: tier === 'K' ? null : w.path, closePr: v.closePr && remote ? closeAction(remote.r, v, remote.b) : null, hint,
+      judgedOn: judgedOn(v, l?.r ?? home), ...unrelatedCopy(remote) });
   }
 }
 
@@ -749,15 +792,18 @@ if (opt.only.has('local')) {
     const { v } = l;
     const tree = b.worktree ? treeByPath.get(b.worktree) : null;
     if (tree?.main) {
-      const hint = v.tier === 'A' && home.default ? `git switch ${home.default} && git branch -D ${b.name}` : null;
+      const hint = v.tier === 'A' && home.default ? `\`${b.name}\` is merged but checked out in the main folder; \`git switch `
+        + `${quote(home.default)} && git branch -D ${quote(b.name)}\` deletes it.` : null;
       add({ tier: 'K', code: 'current', kind: 'local', label: b.name, where: ['local'], why: `checked out in the main `
         + `folder; ${v.why}`, hint, pr: prOf(v), date: b.date, owner: 'you', mine: true, actions: [] });
       continue;
     }
     if (tree && !tree.prunable) continue;
+    // Its missing worktree's record must stay, and git keeps a branch a worktree holds; the worktrees list shows it.
+    if (tree && recordHasModules(common, tree.rawPath)) continue;
     const where = ['local'];
     const actions = [];
-    if (tree) actions.push({ type: 'worktree-prune', paths: [tree.rawPath] });
+    if (tree) actions.push({ type: 'worktree-prune', paths: [tree.rawPath], heads: { [tree.rawPath]: tree.sha } });
     actions.push({ type: 'local', name: b.name, sha: b.sha });
     const remote = joinRemote(l, v.tier);
     if (remote) {
@@ -766,7 +812,8 @@ if (opt.only.has('local')) {
     }
     add({ tier: v.tier, code: v.code, kind: 'local', label: b.name, where, why: tree ? `${v.why}; its worktree folder is `
       + 'missing' : v.why, lost: v.lost, pr: prOf(v), date: b.date, owner: 'you', mine: true, actions,
-      closePr: v.closePr && remote ? closeAction(remote.r, v, remote.b) : null, ...unrelatedCopy(remote) });
+      closePr: v.closePr && remote ? closeAction(remote.r, v, remote.b) : null, judgedOn: judgedOn(v, l.r),
+      ...unrelatedCopy(remote) });
   }
 }
 
@@ -778,7 +825,7 @@ if (opt.only.has('remote')) {
     add({ tier: v.tier, code: v.code, kind: 'remote', label: b.name, where: [r.name], why: v.why, lost: v.lost,
       pr: prOf(v), date: b.date, owner: owner(v, b) ?? b.author, user: userOf(v, b), mine: mine(r, v, b),
       unrelated: v.code === 'unrelated', actions: [remoteAction(judged)], closePr: v.closePr ? closeAction(r, v, b) : null,
-      remote: r.name });
+      remote: r.name, judgedOn: judgedOn(v, r) });
   }
 }
 
@@ -976,6 +1023,8 @@ const KEPT_TEXT = { gate: ['long-lived or protected'], open: ['with an open PR',
   base: ['base of an open PR', 'bases of open PRs'], recent: [`newer than ${opt.days} days`],
   'closed-recent': [`PR closed in the last ${opt.grace} days`, `PRs closed in the last ${opt.grace} days`],
   current: ['checked out in the main folder'], here: ['where you are working'], locked: ['locked worktree', 'locked worktrees'],
+  submodules: ['worktree with submodules', 'worktrees with submodules'],
+  'too-big': ['worktree too big to check', 'worktrees too big to check'],
   'recent-stash': [`stash newer than ${opt.days} days`, `stashes newer than ${opt.days} days`],
   unknown: ['could not be compared'], unread: ['on a remote whose PRs could not be read'],
   'push-elsewhere': ['on a remote that pushes elsewhere'], 'no-push': ['on a remote you cannot push to'],
@@ -1034,9 +1083,7 @@ if (A.length) chat.push(`**✅ A · safe to delete**: their code is in the defau
 if (B.length) chat.push('**⚠️ B · check first**', '', ...table(B, 20), '');
 if (C.length) chat.push(`**❓ C · your call**${C.length > 10 ? `: ${cGroups(C)}` : ''}`, '', ...table(C, 20), '');
 chat.push(keptLine(), '');
-for (const item of kept.filter((i) => i.hint)) {
-  chat.push(`\`${item.label}\` is merged but checked out in the main folder; \`${item.hint}\` deletes it.`, '');
-}
+for (const item of kept.filter((i) => i.hint)) chat.push(item.hint, '');
 for (const r of remotes.filter((remote) => remote.github && remote.autoDelete === false && !remote.admin)) {
   chat.push(`Auto-delete of merged branches is off for \`${r.full}\`; a repository admin can turn it on in Settings → General.`, '');
 }
@@ -1064,11 +1111,22 @@ if (kept.length) report.push(`## 🔒 Kept (${kept.length})`, '', ...plainTable(
 if (hidden.length) report.push(`## Hidden: teammates' unmerged branches (${hidden.length})`, '', '`everyone` lists them with IDs.', '',
   ...plainTable(hidden), '');
 
+// The branches each remote's merged verdicts rest on, as the scan saw them: its default branch, the long-lived branches
+// PRs merged into, and a fork's parent's default branch. prune.mjs skips those items when one was rewritten since.
+const basesOf = (r) => [
+  ...(r.default && r.defaultSha ? [{ url: r.url, branch: r.default, sha: r.defaultSha, label: `\`${r.name}/${r.default}\`` }]
+    : []),
+  ...[...(r.gateBases ?? [])].map(([branch, sha]) => ({ url: r.url, branch, sha, label: `\`${r.name}/${branch}\`` })),
+  ...(r.parentSha ? [{ url: r.parent.url, branch: r.parent.default, sha: r.parentSha,
+    label: `\`${r.parent.default}\` of \`${r.parent.full}\`` }] : []),
+];
+
 const plan = {
-  version: 1, created: started.toISOString(), top, common, options: { ...opt, only: [...opt.only] }, gateExtra,
+  version: 2, created: started.toISOString(), top, common, options: { ...opt, only: [...opt.only] }, gateExtra,
   remotes: remotes.filter((r) => r.name).map((r) => ({ name: r.name, url: r.url, host: r.github?.host ?? null,
     repo: r.full ?? null, default: r.default, defaultSha: r.offline ? null : r.defaultSha ?? null,
-    autoDelete: r.autoDelete ?? null, admin: r.admin ?? false, push: r.push ?? null, unread: Boolean(r.unread) })),
+    autoDelete: r.autoDelete ?? null, admin: r.admin ?? false, push: r.push ?? null, unread: Boolean(r.unread),
+    offline: Boolean(r.offline), bases: basesOf(r) })),
   autoDeleteOffers: offers.map((r) => ({ remote: r.name, host: r.github.host, repo: r.full })),
   items: visible.sort((x, y) => RANK[x.tier] - RANK[y.tier] || Number(x.id.slice(1)) - Number(y.id.slice(1)))
     .map(({ sizeOf: _sizeOf, mine: _mine, hidden: _hidden, ...item }) => ({ ...item, actions: item.closePr
