@@ -32,10 +32,10 @@ GitHub cannot say why a PR closed without merging: its work may be postponed, dr
 - **No PR left**: a ticket in its in-progress status whose every PR closed without merging goes on the plan to move back to the first status of the config's To Do stage that `listJiraIssueTransitions` offers. A ticket already in the To Do stage stays, with no item; one in its testing status, or in a status the config gives to others, stays, and the report names the PR.
 - **Beside merged PRs**: once none of the ticket's PRs is open, the stopped PR holds the ticket in its in-progress status, and the plan asks:
   - `go` leaves it there, and the next run asks again.
-  - `split <n>` creates a ticket, as step 6 creates any, for the stopped PR, the open issues it closes and the acceptance criteria only that work meets. It starts in the To Do stage, and the original moves them under its `Out of scope`, linked to the new ticket.
+  - `split <n>` creates a ticket, as step 6 creates any, for the stopped PR, the open issues it closes that none of the ticket's other PRs closes or names, and the acceptance criteria only that work meets. Its description says `Split from <KEY>`, with the original's key, and it starts in the To Do stage; the original then moves them under its `Out of scope`, linked to the new ticket.
   - `rescope <n>` moves the same PR, issues and acceptance criteria under the original's `Out of scope`, so its `How to check` and QA comment leave them out.
 
-  A ticket whose template has no `Out of scope` line gets one before its GitHub line. Once the stopped work is under `Out of scope`, the original's other PRs decide its status: give it step 4's changes. A later run finds it there and asks no more.
+  Before asking, search the project for `description ~ "\"Split from <KEY>\""`: a ticket it finds that links the stopped PR means an earlier split stopped before updating the original, so finish that update, with no question. A ticket whose template has no `Out of scope` line gets one before its GitHub line. Once the stopped work is under `Out of scope`, the original's other PRs decide its status: give it step 4's changes. A later run finds it there and asks no more.
 
 ## Links
 
