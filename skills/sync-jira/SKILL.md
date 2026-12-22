@@ -23,9 +23,9 @@ The Atlassian and GitHub mechanics are in [reference.md](./reference.md), the co
 
 ## Ground rules
 
-- **Confirm first**: creating a ticket, editing a PR, widening a ticket's scope, changing an assignee in Jira or on GitHub, any change to a ticket assigned to someone else or to nobody, and saving the config, unless the text after `/sync-jira` already asked for it. Put the plan in your reply and end the turn; the user answers in chat.
+- **Confirm first**: creating a ticket, editing a PR, widening or narrowing a ticket's scope, moving a ticket back, changing an assignee in Jira or on GitHub, any change to a ticket assigned to someone else or to nobody, and saving the config, unless the text after `/sync-jira` already asked for it. Put the plan in your reply and end the turn; the user answers in chat.
 - **Apply, then report**: everything else on tickets assigned to the current user, such as forward status moves, added GitHub links, a missing `How to check`, missing labels and release details. The report lists each change.
-- **Forward only**: a ticket moves from the config's To Do stage, any of the statuses it lists there, to its in-progress status, then to its testing status. A ticket in a status the config gives to others, such as QA, the PM or another team, stays where it is; when GitHub disagrees with its status, say so in the report.
+- **Forward only**: a ticket moves from the config's To Do stage, any of the statuses it lists there, to its in-progress status, then to its testing status. A ticket in a status the config gives to others, such as QA, the PM or another team, stays where it is; when GitHub disagrees with its status, say so in the report. The one move back, from the in-progress status to the To Do stage once its work has [stopped](./reference.md#stopped-work), waits for the user.
 - **Complete evidence**: a ticket moves only on everything GitHub holds for it. Page every list to its end; when evidence is missing, the ticket stays where it is and the report says why.
 
 ## 1. Gather
@@ -95,18 +95,19 @@ Then audit the assignees. Whoever does a ticket's work, the author of its PRs or
 
 ## 3. Work out each ticket's status
 
-Read the evidence on GitHub: each PR's state and its [merge into `main`](./reference.md#merges-into-main), the state and `stateReason` of each of the ticket's issues, and whether each merge is on dev by the config's rule ([On dev](./reference.md#on-dev)). A [hotfix](./reference.md#hotfixes), a PR based on a release branch, never reaches `main` itself: it is on dev once its counterpart into `main` is. A PR closed without merging stops counting once other PRs cover its work, as merged PRs that close the same issues do; while nothing does, the ticket stays where it is and the report names that PR. An issue with sub-issues, such as a PRD, is the umbrella over them: judge it by the issues whose `parent` it is, whatever its labels. An issue closed as not planned leaves the ticket's list; say so in the report.
+Read the evidence on GitHub: each PR's state and its [merge into `main`](./reference.md#merges-into-main), the state and `stateReason` of each of the ticket's issues, and whether each merge is on dev by the config's rule ([On dev](./reference.md#on-dev)). A [hotfix](./reference.md#hotfixes), a PR based on a release branch, never reaches `main` itself: it is on dev once its counterpart into `main` is. A PR closed without merging stops counting once another PR, open or merged, takes over its work, by closing the same issues or by saying it replaces it, or once the ticket lists it, or its issues, under `Out of scope`; until then its work has [stopped](./reference.md#stopped-work). An issue with sub-issues, such as a PRD, is the umbrella over them: judge it by the issues whose `parent` it is, whatever its labels. An issue closed as not planned leaves the ticket's list; say so in the report.
 
 | Evidence | Status |
 | --- | --- |
 | No PR yet | To Do |
-| A PR is open, draft or not, or a PR has merged while an issue is still open | In progress |
+| Every PR closed without merging | To Do, a move back that waits for the user |
+| A PR is open, draft or not, a PR has merged while an issue is still open, or a PR's work stopped beside a merged one | In progress |
 | Every PR merged, but a merge is not on dev yet | In progress |
 | Every PR merged and on dev, and every one of its issues closed as completed | Testing |
 
-"Every PR" means the PRs that still count, and at least one of them. A move is due only when this status comes later than the ticket's current one.
+"Every PR" means the PRs that still count, and at least one of them. A move is due only when this status comes later than the ticket's current one, or when it is the move back.
 
-**Done when** every ticket in scope has a target status and the evidence behind it.
+**Done when** every ticket in scope has a target status and the evidence behind it, and every stopped PR that needs an answer is on the **Stopped work** list for step 5, as [Stopped work](./reference.md#stopped-work) says.
 
 ## 4. Apply the direct changes
 
@@ -126,7 +127,7 @@ A ticket assigned to someone else or to nobody gets none of these changes here: 
 Anything the text after `/sync-jira` already approved is applied now, as step 6 describes, and listed under **Already applied**. Draft each new ticket by [templates.md](./templates.md), with the config's prefix, issue type, epic and labels. For each ticket in scope assigned to someone else or to nobody, list the changes step 4 would make to it. Show the plan in this shape, then end the turn. Number every item that needs the user's answer from 1, across all its sections, so one reply such as `go` or `go, drop 3` settles them all. The decisions come first and what is already applied after them, and the waiting line opens and closes the plan, so the request is the first and the last thing in the reply:
 
 ```markdown
-> ⏸️ **Waiting for your answer: 7 items.** Reply `go` to apply them all, or name the numbers to change or drop, such as `go, drop 3`.
+> ⏸️ **Waiting for your answer: 9 items.** Reply `go` to apply them all, or name the numbers to change or drop, such as `go, drop 3`.
 
 **New tickets**
 1. `[<Prefix>] <Area>: <outcome>`: Story, epic <KEY>, labels <labels>, starts in <status>. From #<issue> and PR #<pr>. <one-line summary>
@@ -137,13 +138,17 @@ Anything the text after `/sync-jira` already approved is applied now, as step 6 
 **Scope changes**
 3. <KEY>: add #<n>, a teammate's issue new in its milestone
 
+**Stopped work**
+4. <KEY>: PR #<n> closed without merging and no PR is open: move it back to <To Do status>
+5. <KEY>: PR #<a> merged, but PR #<b> closed without merging, so it stays in <in-progress status>. `go` leaves it there, `split 5` moves #<b>'s work to a new ticket, `rescope 5` puts it under `Out of scope` and moves <KEY> on with PR #<a>
+
 **Assignees**
-4. <KEY>: assigned to <name>, but its work is your PR #<n>: assign it to you
-5. #<n>: unassigned on GitHub, under your <KEY>: assign it to you
-6. #<a>, #<b>, #<c>: closed by your PR #<n>, nobody assigned: assign them to you
+6. <KEY>: assigned to <name>, but its work is your PR #<n>: assign it to you
+7. #<n>: unassigned on GitHub, under your <KEY>: assign it to you
+8. #<a>, #<b>, #<c>: closed by your PR #<n>, nobody assigned: assign them to you
 
 **Tickets not assigned to you**
-7. <KEY>, assigned to <name>: → <testing status>, since PR #<n> is on dev; add PR #<n> to its GitHub line
+9. <KEY>, assigned to <name>: → <testing status>, since PR #<n> is on dev; add PR #<n> to its GitHub line
 
 ---
 
@@ -153,10 +158,10 @@ Anything the text after `/sync-jira` already approved is applied now, as step 6 
 **Skipped**
 - #<n> `chore(deps): …`, maintenance
 
-> ⏸️ **Waiting for your answer on items 1 to 7.** Reply `go`, or name the numbers to change or drop.
+> ⏸️ **Waiting for your answer on items 1 to 9.** Reply `go`, or name the numbers to change or drop.
 ```
 
-When the plan has no new tickets, PR edits, scope changes, assignee changes or changes to tickets not assigned to the user, go straight to step 7.
+When the plan has no new tickets, PR edits, scope changes, stopped work, assignee changes or changes to tickets not assigned to the user, go straight to step 7.
 
 The plan stays open until the user answers it. When their next message is about something else, handle that, and start the reply, and every later one in the session, with the waiting line, until the user answers the plan or drops it.
 
@@ -168,9 +173,10 @@ The plan stays open until the user answers it. When their next message is about 
 - Link each new ticket to the tickets it waits on or relates to.
 - Apply each approved PR edit and scope change. Check a new PR title and body against the repository's own checks before `gh pr edit` ([Keys on PRs](./reference.md#keys-on-prs)). A merged PR also gets what [Merged PRs](./reference.md#merged-prs) says for the config's release tool, such as a commit override and its line in the open release PR.
 - Apply each approved assignee change, in Jira or on GitHub, as [Assignees](./reference.md#assignees) shows.
+- Apply each Stopped work answer as [Stopped work](./reference.md#stopped-work) says.
 - Apply each approved change to a ticket not assigned to the user in step 4's order, whether or not its assignee changes. A ticket that an approved assignee change gives to the user gets step 4's changes the same way.
 
-**Done when** every approved ticket exists in its target status and every approved edit, assignee change and change to another ticket shows, or the error is recorded for the report.
+**Done when** every approved ticket exists in its target status and every approved edit, assignee change, Stopped work answer and change to another ticket shows, or the error is recorded for the report.
 
 ## 7. Verify and report
 

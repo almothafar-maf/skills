@@ -25,6 +25,18 @@ Every call takes the config's cloudId. Ask searches for only the fields you need
 
 Choose each transition by its target status in `listJiraIssueTransitions`, and pass its id to `transitionJiraIssue` as `transitionId`; the config's ids are hints that can change. Spikes and Bugs often run their own workflow, with other ids for the same statuses, and each status of the To Do stage can reach the in-progress status through its own transition.
 
+## Stopped work
+
+GitHub cannot say why a PR closed without merging: its work may be postponed, dropped, or about to restart in a new PR. So the plan asks before a stopped PR changes a ticket.
+
+- **No PR left**: a ticket in its in-progress status whose every PR closed without merging goes on the plan to move back to the first status of the config's To Do stage that `listJiraIssueTransitions` offers. A ticket already in the To Do stage stays, with no item; one in its testing status, or in a status the config gives to others, stays, and the report names the PR.
+- **Beside merged PRs**: once none of the ticket's PRs is open, the stopped PR holds the ticket in its in-progress status, and the plan asks:
+  - `go` leaves it there, and the next run asks again.
+  - `split <n>` creates a ticket, as step 6 creates any, for the stopped PR, the open issues it closes and the acceptance criteria only that work meets. It starts in the To Do stage, and the original moves them under its `Out of scope`, linked to the new ticket.
+  - `rescope <n>` moves the same PR, issues and acceptance criteria under the original's `Out of scope`, so its `How to check` and QA comment leave them out.
+
+  A ticket whose template has no `Out of scope` line gets one before its GitHub line. Once the stopped work is under `Out of scope`, the original's other PRs decide its status: give it step 4's changes. A later run finds it there and asks no more.
+
 ## Links
 
 `createJiraIssueLink` reads as "`inwardIssue` <outward verb> `outwardIssue`": `linkType` `Blocks` with `inwardIssue` A and `outwardIssue` B records "A blocks B". Check the result once on the ticket: the direction is easy to invert.
