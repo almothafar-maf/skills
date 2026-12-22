@@ -12,18 +12,18 @@
 // fetched now, so a stale local main cannot mislead it.
 //
 // A branch is merged when its code is in the default branch: its tip is an ancestor (merge or fast-forward), its whole
-// change is one commit there (squash or rebase merge), or merging it would change nothing. Stale means a last commit
-// --days ago (30) or --behind commits behind (200); a PR closed less than --grace days ago (7) is kept. By default the
-// plan holds your branches and anyone's merged ones; --everyone adds teammates' unmerged branches and stale PRs.
+// change is one commit there (squash merge), each of its commits is there (rebase merge), or merging it would change
+// nothing. Stale means a last commit --days ago (30) or --behind commits behind (200); a PR closed less than --grace days
+// ago (7) is kept. By default the plan holds your branches and anyone's merged ones; --everyone adds teammates' unmerged
+// branches and stale PRs.
 //
 // Writes plan.json, report.md (every item) and chat.md (the summary to show) to --out, by default
-// <git common dir>/prune-branches/<time>/, and prints chat.md. Needs git 2.38 or later, and gh signed in for GitHub
-// remotes; other remotes get git-only checks.
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+// <git common dir>/prune-branches/<time>/, and prints chat.md. Needs git 2.38 or later, a full clone rather than a shallow
+// one, and gh signed in for GitHub remotes; other remotes get git-only checks.
+import { existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { age, ago, daysSince, fetchConfig, firstLine, gateOf, gh, git, gitOut, githubRepo, graphql, plural, pool, real, run,
-  size, worktreeState, worktrees } from './lib.mjs';
+  sameRepoUrl, scratchRepo, size, worktreeState, worktrees } from './lib.mjs';
 
 const usage = 'usage: node scan.mjs [--sync] [--remote <name,...>] [--days <n>] [--behind <n>] [--grace <n>] '
   + '[--everyone] [--only <local,remote,worktrees,stashes>] [--keep <glob>]... [--in-use <folder>]... [--out <dir>]';
@@ -52,32 +52,30 @@ function fail(message, code = 1) {
   process.exit(code);
 }
 
-const IN_DEFAULT = new Set(['ancestor', 'squash', 'content']);
+const IN_DEFAULT = new Set(['ancestor', 'squash', 'rebase', 'content']);
 const RANK = { A: 0, B: 1, C: 2, K: 3 };
 const started = new Date();
 const progress = (message) => console.error(`[${Math.round((Date.now() - started) / 1000)}s] ${message}`);
 
 const top = real(await gitOut(['rev-parse', '--show-toplevel']).catch(() => fail('Run scan.mjs inside a git working tree.')));
 const common = await gitOut(['rev-parse', '--path-format=absolute', '--git-common-dir']);
-const objectFormat = await gitOut(['rev-parse', '--show-object-format']).catch(() => 'sha1');
 const myEmail = await gitOut(['config', 'user.email']).catch(() => '');
+if (await gitOut(['rev-parse', '--is-shallow-repository']) === 'true') {
+  fail('This is a shallow clone, so the history the checks need is missing: run `git fetch --unshallow` first.');
+}
 
-// The scratch repository: it reads this repository's objects through alternates and writes only to itself.
-const scratch = mkdtempSync(join(tmpdir(), 'prune-branches-'));
+const scratch = await scratchRepo(common);
 const removeScratch = () => rmSync(scratch, { recursive: true, force: true });
 process.on('exit', removeScratch);
 for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => process.exit(130));
-await git(['init', '-q', '--bare', `--object-format=${objectFormat}`, scratch]);
-writeFileSync(join(scratch, 'objects', 'info', 'alternates'), `${join(common, 'objects')}\n`);
+const passEnv = await fetchConfig();
 const IDENTITY = { GIT_AUTHOR_NAME: 'prune-branches', GIT_AUTHOR_EMAIL: 'prune-branches@localhost',
   GIT_COMMITTER_NAME: 'prune-branches', GIT_COMMITTER_EMAIL: 'prune-branches@localhost' };
 const sgit = (more, options = {}) => git([`--git-dir=${scratch}`, '-c', 'gc.auto=0', '-c', 'maintenance.auto=false',
-  ...more], { ...options, env: { ...IDENTITY, ...options.env } });
+  ...more], { ...options, env: { ...passEnv, ...IDENTITY, ...options.env } });
 const sgitOut = async (more, options) => (await sgit(more, options)).stdout.trim();
 const isAncestor = async (a, b) => (await sgit(['merge-base', '--is-ancestor', a, b], { ok: [0, 1, 128] })).code === 0;
 const hasCommit = async (sha) => (await sgit(['cat-file', '-e', `${sha}^{commit}`], { ok: [0, 1, 128] })).code === 0;
-
-const passConfig = await fetchConfig();
 
 function stat(text) {
   const files = text.match(/(\d+) files? changed/)?.[1];
@@ -141,10 +139,11 @@ const diskSize = async (paths) => (await run('du', ['-sk', ...[paths].flat()], {
 
 const PR_FIELDS = 'number title state isDraft url baseRefName headRefName headRefOid isCrossRepository updatedAt '
   + 'mergedAt closedAt author{login __typename} baseRepository{nameWithOwner}';
+// `last` takes the newest PRs of a branch name used many times; they are sorted newest first when read.
 const refsQuery = (rules) => `query($owner:String!,$name:String!,$cursor:String,$n:Int!){repository(owner:$owner,`
   + `name:$name){refs(refPrefix:"refs/heads/",first:$n,after:$cursor){pageInfo{hasNextPage endCursor} nodes{name `
   + `${rules ? 'rules(first:20){nodes{type}} ' : ''}target{... on Commit{oid author{user{login}}}} `
-  + `associatedPullRequests(first:10,orderBy:{field:CREATED_AT,direction:DESC}){nodes{${PR_FIELDS}}}}}}}`;
+  + `associatedPullRequests(last:10){nodes{${PR_FIELDS}}}}}}}`;
 const OPEN_QUERY = `query($owner:String!,$name:String!,$cursor:String){repository(owner:$owner,name:$name){
   pullRequests(states:OPEN,first:100,after:$cursor){pageInfo{hasNextPage endCursor} nodes{${PR_FIELDS}}}}}`;
 
@@ -161,6 +160,7 @@ async function loadGitHub(r) {
   r.default = info.default_branch;
   r.autoDelete = info.delete_branch_on_merge;
   r.admin = Boolean(info.permissions?.admin);
+  r.push = info.permissions ? Boolean(info.permissions.push) : null;
   r.org = info.owner?.type === 'Organization' ? info.owner.login : null;
   if (info.parent) r.parent = { full: info.parent.full_name, default: info.parent.default_branch,
     url: info.parent.clone_url };
@@ -199,7 +199,7 @@ async function loadGitHubBranches(r) {
     `repos/${owner}/${name}/branches?protected=true&per_page=100`, '--jq', '.[].name'])).split('\n').filter(Boolean));
   for (const [branch, b] of r.branches) {
     const node = byName.get(branch);
-    b.prs = node?.associatedPullRequests.nodes ?? [];
+    b.prs = [...(node?.associatedPullRequests.nodes ?? [])].sort((x, y) => y.number - x.number);
     b.login = node?.target?.author?.user?.login ?? null;
     b.protected = isProtected.has(branch) || Boolean(node?.rules?.nodes.some((rule) => rule.type === 'DELETION'));
   }
@@ -234,7 +234,7 @@ async function defaultOf(r) {
 
 async function fetchRemote(r) {
   const into = `+refs/heads/*:refs/remotes/${r.name}/*`;
-  const fetched = await sgit([...passConfig, 'fetch', '-q', '--no-tags', r.url, into], { ok: [0, 1, 128] });
+  const fetched = await sgit(['fetch', '-q', '--no-tags', r.url, into], { ok: [0, 1, 128] });
   if (fetched.code !== 0) {
     r.note = `could not reach \`${r.name}\` (${firstLine(fetched.stderr)}); compared with its last fetch instead`;
     r.offline = true;
@@ -268,15 +268,21 @@ async function contentAgainst(tip, base) {
         return { state: 'unrelated', lost: stat(await sgitOut(['diff', '--shortstat', empty, tip])) };
       }
       const from = mergeBase.stdout.trim();
-      const [behind] = (await sgitOut(['rev-list', '--left-right', '--count', `${base}...${tip}`])).split(/\s+/).map(Number);
+      const [behind, ahead] = (await sgitOut(['rev-list', '--left-right', '--count', `${base}...${tip}`])).split(/\s+/)
+        .map(Number);
       // Merging it would change nothing: the usual squash or rebase merge. A later change to the same lines hides
-      // that, so the branch's whole change is then looked for as one commit on the base.
+      // that, so the branch's whole change is then looked for as one commit on the base, and each of its commits too.
       const merged = await sgit(['merge-tree', '--write-tree', '--no-messages', base, tip], { ok: [0, 1] });
       const tree = merged.stdout.split('\n')[0].trim();
       const baseTree = await sgitOut(['rev-parse', `${base}^{tree}`]);
       if (merged.code === 0 && tree === baseTree) return { state: 'content', behind };
       const squashed = await sgitOut(['commit-tree', `${tip}^{tree}`, '-p', from, '-m', 'squash']);
       if ((await sgitOut(['cherry', base, squashed, from])).startsWith('-')) return { state: 'squash', behind };
+      if (ahead > 1) {
+        // Cherry leaves out merge commits, so a branch with any is not taken for a rebase merge.
+        const commits = (await sgitOut(['cherry', base, tip, from])).split('\n').filter(Boolean);
+        if (commits.length === ahead && commits.every((line) => line.startsWith('-'))) return { state: 'rebase', behind };
+      }
       if (merged.code === 0) return { state: 'unmerged', behind, lost: stat(await sgitOut(['diff', '--shortstat', baseTree, tree])) };
       return { state: 'unmerged', behind, conflict: true, lost: `${stat(await sgitOut(['diff', '--shortstat', from, tip]))
         ?? 'changes'}, conflicting with the default branch` };
@@ -306,7 +312,7 @@ const intoDefault = (r, pr) => {
 // GitHub keeps a PR's head as refs/pull/<n>/head after its branch is deleted. Fetching the merged heads missing here
 // tells a branch that is behind its merged PR from one that moved on after the merge.
 async function fetchPrHeads(r, prs) {
-  if (r.offline || !r.github) return;
+  if (r.offline || !r.github || r.unread) return;
   const heads = new Map();
   for (const pr of prs) if (pr.state === 'MERGED' && sameRepo(r, pr) && pr.headRefOid) heads.set(pr.headRefOid, pr.number);
   if (!heads.size) return;
@@ -316,19 +322,47 @@ async function fetchPrHeads(r, prs) {
   progress(`Fetching the heads of ${missing.length} merged PR${missing.length === 1 ? '' : 's'} from ${r.name}`);
   for (let i = 0; i < missing.length; i += 100) {
     const specs = missing.slice(i, i + 100).map((n) => `+refs/pull/${n}/head:refs/pulls/${r.name}/${n}`);
-    const fetch = (list) => sgit([...passConfig, 'fetch', '-q', '--no-tags', r.url, ...list], { ok: [0, 1, 128] });
+    const fetch = (list) => sgit(['fetch', '-q', '--no-tags', r.url, ...list], { ok: [0, 1, 128] });
     if ((await fetch(specs)).code !== 0) await pool(specs, 4, (spec) => fetch([spec]));
   }
 }
 
 const verdict = (tier, code, why, more = {}) => ({ tier, code, why, ...more });
 
-// One branch tip, judged by its PRs and by whether its code is in the default branch.
+// One branch tip, judged by its PRs and by whether its code is in the default branch. A check that fails keeps it.
 async function judge(r, b) {
+  try {
+    return await judgeTip(r, b);
+  } catch (error) {
+    return verdict('K', 'unknown', `could not judge it: ${firstLine(error.stderr || error.message)}`);
+  }
+}
+
+// Whether a closed or merged PR holds this branch's work. A name used again after its PR ended holds other work, which
+// that PR says nothing about: the PR's head is not in its history, and it has commits written after the PR ended.
+async function holdsWorkOf(b, pr, authored) {
+  if (pr.headRefOid === b.sha) return true;
+  if (pr.headRefOid && await hasCommit(pr.headRefOid)
+    && (await isAncestor(pr.headRefOid, b.sha) || await isAncestor(b.sha, pr.headRefOid))) return true;
+  const ended = Date.parse(pr.mergedAt ?? pr.closedAt);
+  const times = await authored();
+  return times.length > 0 && times.every((time) => time <= ended);
+}
+
+async function judgeTip(r, b) {
   const def = `\`${r.default}\``;
   const gate = gateOf(b.name, gateExtra);
   if (gate) return verdict('K', 'gate', gate === b.name ? 'long-lived branch' : `matches the gate pattern \`${gate}\``);
   if (b.protected) return verdict('K', 'gate', 'protected on GitHub');
+  // A remote branch is offered only when its PRs are known and deleting it changes the repository it was read from.
+  if (!b.local) {
+    if (r.unread) return verdict('K', 'unread', `the PRs of \`${r.name}\` could not be read`);
+    if (r.elsewhere?.length) {
+      return verdict('K', 'push-elsewhere', `\`${r.name}\` pushes to ${r.elsewhere.join(', ')}, which is not where it `
+        + 'fetches from');
+    }
+    if (r.push === false) return verdict('K', 'no-push', `you cannot push to \`${r.full}\``);
+  }
   const base = r.openBases?.get(b.name);
   if (base) return verdict('K', 'base', `base of open #${base.number}`, { pr: base });
   const prs = b.prs ?? [];
@@ -337,6 +371,7 @@ async function judge(r, b) {
     const idle = daysSince(Date.parse(open.updatedAt));
     if (idle < opt.days) return verdict('K', 'open', `open #${open.number}`, { pr: open });
     const c = await content(r, b.sha);
+    if (c.state === 'unknown') return verdict('K', 'unknown', `could not compare with ${def}: ${c.error}`, { pr: open });
     return verdict('C', 'stale-pr', `${open.isDraft ? 'draft' : 'open'} PR idle ${idle} d: close it and delete the branch`,
       { pr: open, lost: IN_DEFAULT.has(c.state) ? null : c.lost, closePr: true, idle });
   }
@@ -349,7 +384,13 @@ async function judge(r, b) {
   }
   if (exact && intoDefault(r, exact)) return verdict('A', 'pr-merged', `#${exact.number} merged`, { pr: exact });
   const c = await content(r, b.sha);
+  if (c.state === 'unknown') return verdict('K', 'unknown', `could not compare with ${def}: ${c.error}`);
   const inDefault = IN_DEFAULT.has(c.state);
+  // Without its PRs, a branch might hold an open one, so only a branch whose code is in the default branch is offered.
+  if (r.unread) {
+    return inDefault ? verdict('A', 'in-default', `code already in ${def}`)
+      : verdict('K', 'unread', `the PRs of \`${r.name}\` could not be read`);
+  }
   if (exact) {
     if (inDefault) return verdict('A', 'pr-merged', `#${exact.number} merged`, { pr: exact });
     // Merged into a long-lived branch such as develop: the skill keeps that branch, so the code stays.
@@ -360,8 +401,17 @@ async function judge(r, b) {
     }
     return verdict('B', 'merged-elsewhere', `#${exact.number} merged into ${into}, not ${def}`, { pr: exact, lost: c.lost });
   }
-  // The latest PR speaks for a branch name used more than once.
-  const latest = prs[0];
+  // The newest PR that holds the branch's work speaks for it; older uses of the name say nothing about it.
+  let authoredTimes = null;
+  const authored = async () => (authoredTimes ??= (await sgitOut(['log', '--format=%at', b.sha, '--not', r.defaultSha,
+    ...(r.parentSha ? [r.parentSha] : [])])).split('\n').filter(Boolean).map((seconds) => Number(seconds) * 1000));
+  let latest = null;
+  for (const pr of prs.filter((p) => p.state !== 'OPEN')) {
+    if (await holdsWorkOf(b, pr, authored)) {
+      latest = pr;
+      break;
+    }
+  }
   if (latest?.state === 'MERGED') {
     let more = 'then changed again';
     let { lost } = c;
@@ -382,10 +432,12 @@ async function judge(r, b) {
     if (inDefault) return verdict('A', 'in-default', `#${latest.number} closed, but its code is in ${def}`, { pr: latest });
     const closed = Date.parse(latest.closedAt);
     if (daysSince(closed) < opt.grace) return verdict('K', 'closed-recent', `#${latest.number} closed ${ago(closed)}`, { pr: latest });
+    if (b.date > closed && daysSince(b.date) < opt.days) {
+      return verdict('K', 'recent', `#${latest.number} closed ${daysSince(closed)} d ago, committed to since`, { pr: latest });
+    }
     return verdict('C', 'closed', `#${latest.number} closed without merge ${daysSince(closed)} d ago`, { pr: latest, lost: c.lost });
   }
   if (inDefault) return verdict('A', 'in-default', `no PR; code already in ${def}`);
-  if (c.state === 'unknown') return verdict('K', 'unknown', `could not compare with ${def}: ${c.error}`);
   const idle = daysSince(b.date);
   if (c.state === 'unrelated') {
     if (idle < opt.days) return verdict('K', 'recent', `no history shared with ${def}; newer than ${opt.days} days`);
@@ -410,19 +462,28 @@ if (opt.remote) {
 const remotes = [];
 for (const name of opt.remote ?? remoteNames) {
   const url = await gitOut(['remote', 'get-url', name]);
-  remotes.push({ name, url, github: await githubRepo(url), branches: new Map() });
+  // A second url, or a pushurl, sends pushes, and so deletions, to more repositories than the scan read.
+  const pushUrls = (await gitOut(['remote', 'get-url', '--push', '--all', name])).split('\n').filter(Boolean);
+  const elsewhere = [];
+  for (const push of pushUrls) if (!(await sameRepoUrl(url, push))) elsewhere.push(push);
+  remotes.push({ name, url, elsewhere, github: await githubRepo(url), branches: new Map() });
 }
 const notes = [];
 const gateExtra = [...opt.keep];
 const defaults = [];
 
+// Without its PRs, a branch with an open PR looks abandoned, and deleting it closes that PR.
+const markUnread = (r, error) => {
+  r.unread = true;
+  notes.push(`could not read \`${r.github.owner}/${r.github.name}\` on GitHub (${firstLine(error.message)}), so its PRs `
+    + 'are unknown: its branches stay, and only local branches whose code is in the default branch are offered');
+};
 for (const r of remotes) {
   if (!r.github) continue;
   try {
     await loadGitHub(r);
   } catch (error) {
-    notes.push(`GitHub data for \`${r.name}\` is unavailable (${firstLine(error.message)}); it gets git-only checks`);
-    r.github = null;
+    markUnread(r, error);
   }
 }
 
@@ -442,7 +503,7 @@ for (const r of remotes) {
   r.defaultSha = r.default ? r.branches.get(r.default)?.sha : null;
   if (r.parent) {
     const parentRef = `refs/parents/${r.name}`;
-    const fetched = await sgit([...passConfig, 'fetch', '-q', '--no-tags', r.parent.url,
+    const fetched = await sgit(['fetch', '-q', '--no-tags', r.parent.url,
       `+refs/heads/${r.parent.default}:${parentRef}`], { ok: [0, 1, 128] });
     if (fetched.code === 0) r.parentSha = await sgitOut(['rev-parse', parentRef]);
   }
@@ -450,9 +511,13 @@ for (const r of remotes) {
     gateExtra.push(r.default);
     defaults.push(r.default);
   }
-  if (r.github) {
+  if (r.github && !r.unread) {
     progress(`Reading ${r.full} branches and PRs from GitHub`);
-    await loadGitHubBranches(r);
+    try {
+      await loadGitHubBranches(r);
+    } catch (error) {
+      markUnread(r, error);
+    }
     await fetchPrHeads(r, [...r.branches.values()].flatMap((b) => b.prs));
   }
 }
@@ -530,7 +595,7 @@ const localInfo = locals.map((b) => {
 // PRs of local branches whose remote copy is gone or was never pushed.
 const lookups = new Map();
 for (const info of localInfo) {
-  if (info.unscanned || info.remote || !info.r.github) continue;
+  if (info.unscanned || info.remote || !info.r.github || info.r.unread) continue;
   if (!lookups.has(info.r)) lookups.set(info.r, []);
   lookups.get(info.r).push(info.name);
 }
@@ -548,9 +613,9 @@ await pool(localInfo, 8, async (info) => {
   else if (gateOf(b.name, gateExtra)) v = verdict('K', 'gate', 'long-lived branch');
   else {
     const prs = remote ? remote.prs : byName.get(r)?.get(name) ?? [];
-    v = await judge(r, { name, sha: b.sha, date: b.date, prs, protected: remote?.protected });
+    v = await judge(r, { name, sha: b.sha, date: b.date, prs, protected: remote?.protected, local: true });
     const there = r.name ? `\`${r.name}\`` : 'a remote';
-    if (state === 'none' && !prs.length && v.code === 'stale') {
+    if (state === 'none' && v.code === 'stale') {
       v = { ...v, code: 'local-only', why: v.why.replace('no PR', `no PR, not on ${there}`) };
     }
     if (state === 'gone' && (v.tier === 'B' || v.tier === 'C')) v = { ...v, why: `${v.why}; deleted on ${there}` };
@@ -577,18 +642,24 @@ const outOfScope = (tier, isMine, unrelated) => !opt.everyone && (tier === 'B' |
 const remoteAction = ({ r, b }) => ({ type: 'remote', remote: r.name, name: b.name, sha: b.sha });
 // A fork's branch may hold a PR into the parent repository, so the PR's own repository is the one to close it in.
 const closeAction = (r, v, b) => ({ type: 'close-pr', remote: r.name, host: r.github?.host,
-  repo: v.pr.baseRepository?.nameWithOwner ?? r.full, number: v.pr.number, branch: b.name, sha: b.sha, idle: v.idle });
+  repo: v.pr.baseRepository?.nameWithOwner ?? r.full, number: v.pr.number, branch: b.name, sha: b.sha, idle: v.idle,
+  updatedAt: v.pr.updatedAt });
 const joined = new Set();
 
-// A local branch's remote copy joins its item when it holds the same commit, gets the same verdict and is in scope.
+// A local branch's remote copy joins its item when it holds the same commit, gets the same verdict and is in scope. It
+// joins one item only, though more local branches may track it.
 function joinRemote(l, tier) {
   if (!l?.remote || l.remote.sha !== l.b.sha || tier === 'K' || !opt.only.has('remote')) return null;
-  const judged = remoteJudged.get(`${l.r.name}/${l.remote.name}`);
-  if (!judged || judged.v.tier !== tier
+  const key = `${l.r.name}/${l.remote.name}`;
+  const judged = remoteJudged.get(key);
+  if (!judged || joined.has(key) || judged.v.tier !== tier
     || outOfScope(tier, mine(judged.r, judged.v, judged.b), judged.v.code === 'unrelated')) return null;
-  joined.add(`${l.r.name}/${l.remote.name}`);
+  joined.add(key);
   return judged;
 }
+// An item that takes an unrelated remote branch along gets the PR description search such a branch gets.
+const unrelatedCopy = (remote) => (remote?.v.code === 'unrelated'
+  ? { unrelated: true, remote: remote.r.name, branch: remote.b.name } : {});
 
 // Worktrees, each with the branch it holds.
 if (opt.only.has('worktrees')) {
@@ -608,8 +679,11 @@ if (opt.only.has('worktrees')) {
     let date = l?.b.date ?? null;
     if (!v) {
       const c = await content(home, w.sha);
-      v = IN_DEFAULT.has(c.state) ? verdict('A', 'in-default', 'detached; code already in the default branch')
-        : verdict('B', 'detached', 'detached at a commit not in the default branch', { lost: c.lost });
+      if (c.state === 'unknown') v = verdict('K', 'unknown', `detached; could not compare with the default branch: ${c.error}`);
+      else {
+        v = IN_DEFAULT.has(c.state) ? verdict('A', 'in-default', 'detached; code already in the default branch')
+          : verdict('B', 'detached', 'detached at a commit not in the default branch', { lost: c.lost });
+      }
       date = Number(await sgitOut(['log', '-1', '--format=%ct', w.sha]).catch(() => 0)) * 1000 || null;
     }
     const dirty = [...w.modified, ...w.untracked];
@@ -620,6 +694,7 @@ if (opt.only.has('worktrees')) {
     const shown = (w.localFiles ?? []).slice(0, 3).map((file) => `\`${file}\``).join(', ');
     const localNote = w.localFiles?.length ? `ignored ${shown}${w.localFiles.length > 3 ? ', …' : ''} `
       + `${w.localFiles.length === 1 ? 'differs' : 'differ'} from the main folder's` : null;
+    const fileNotes = [localNote, w.capped ? 'ignored folders too big to check in full' : null].filter(Boolean);
     if (w.path === top) {
       [tier, code] = ['K', 'here'];
       why.unshift('you are working here');
@@ -634,11 +709,11 @@ if (opt.only.has('worktrees')) {
       if (!dirty.length && idle !== null && idle >= opt.days) {
         [tier, code, branchStays] = ['C', 'gate-worktree', true];
         why.splice(0, 1, `worktree of a long-lived branch, unused ${idle} d; the branch stays`);
-        if (localNote) why.push(localNote);
+        why.push(...fileNotes);
       }
     } else if (tier !== 'K') {
       if (dirty.length) why.push(`${uncommitted(w)} not committed`);
-      if (localNote) why.push(localNote);
+      why.push(...fileNotes);
       if (opt.inUse.includes(w.path)) why.push('an open session works here');
       else if (w.lastUsed && Date.now() - w.lastUsed < 86_400_000) why.push(`used ${ago(w.lastUsed)}`);
       if (why.length > 1 && tier === 'A') tier = 'B';
@@ -661,7 +736,8 @@ if (opt.only.has('worktrees')) {
     if (w.branch) joined.add(`local/${w.branch}`);
     add({ tier, code, kind: 'worktree', label: w.branch ?? `(detached ${w.sha.slice(0, 7)})`, where, path: w.rawPath,
       why: why.join('; '), lost: branchStays ? null : v.lost, pr: prOf(v), date, owner: 'you', mine: true, dirty, actions,
-      sizeOf: tier === 'K' ? null : w.path, closePr: v.closePr && remote ? closeAction(remote.r, v, remote.b) : null });
+      sizeOf: tier === 'K' ? null : w.path, closePr: v.closePr && remote ? closeAction(remote.r, v, remote.b) : null,
+      ...unrelatedCopy(remote) });
   }
 }
 
@@ -690,7 +766,7 @@ if (opt.only.has('local')) {
     }
     add({ tier: v.tier, code: v.code, kind: 'local', label: b.name, where, why: tree ? `${v.why}; its worktree folder is `
       + 'missing' : v.why, lost: v.lost, pr: prOf(v), date: b.date, owner: 'you', mine: true, actions,
-      closePr: v.closePr && remote ? closeAction(remote.r, v, remote.b) : null });
+      closePr: v.closePr && remote ? closeAction(remote.r, v, remote.b) : null, ...unrelatedCopy(remote) });
   }
 }
 
@@ -706,14 +782,17 @@ if (opt.only.has('remote')) {
   }
 }
 
-// Folders of earlier clean-ups, with their undo data, once they are --days old.
-{
+// Folders of earlier clean-ups, with their undo data, once RECORD_DAYS old. Only a scan of every part offers them, and
+// the scratch repositories beside them are not theirs.
+const RECORD_DAYS = 90;
+if (PARTS.every((part) => opt.only.has(part))) {
   const root = join(common, 'prune-branches');
-  const old = (existsSync(root) ? readdirSync(root) : []).map((name) => join(root, name))
-    .filter((path) => statSync(path).isDirectory() && daysSince(statSync(path).mtimeMs) >= opt.days);
+  const old = (existsSync(root) ? readdirSync(root) : []).filter((name) => !name.startsWith('.')).map((name) => join(root, name))
+    .filter((path) => statSync(path).isDirectory() && daysSince(statSync(path).mtimeMs) >= RECORD_DAYS);
   if (old.length) {
     add({ tier: 'A', code: 'records', kind: 'records', label: plural(old.length, 'old clean-up record'), where: ['.git'],
-      why: `undo data of clean-ups over ${opt.days} days old`, mine: true, sizeOf: old, actions: [{ type: 'records', paths: old }] });
+      why: `undo data of clean-ups over ${RECORD_DAYS} days old`, mine: true, sizeOf: old,
+      actions: [{ type: 'records', paths: old }] });
   }
 }
 
@@ -735,11 +814,14 @@ if (opt.only.has('local')) {
   for (const r of remotes.filter((remote) => remote.name && !remote.offline)) {
     const listed = await git(['remote', 'prune', '--dry-run', r.name], { ok: [0, 1, 128] });
     const names = [...listed.stdout.matchAll(/^ \* \[would prune\] (\S+)$/gm)].map((match) => match[1]);
-    const refs = (await pool(names, 8, async (name) => {
-      const ref = name.startsWith('refs/') ? name : `refs/remotes/${name}`;
-      return { ref, sha: (await git(['rev-parse', '--verify', '--quiet', ref], { ok: [0, 1] })).stdout.trim() };
-    })).filter((ref) => ref.sha);
-    const shown = refs.slice(0, 10).map(({ ref }) => `\`${ref.replace(`refs/remotes/${r.name}/`, '')}\``).join(', ');
+    // Prune names refs by the remote's fetch refspec, which may map its branches into refs/heads; only refs under
+    // refs/remotes/<remote>/ are tracking refs.
+    const prefix = `refs/remotes/${r.name}/`;
+    const wanted = names.map((name) => (name.startsWith('refs/') ? name : `refs/remotes/${name}`))
+      .filter((ref) => ref.startsWith(prefix));
+    const refs = (await pool(wanted, 8, async (ref) => ({ ref,
+      sha: (await git(['rev-parse', '--verify', '--quiet', ref], { ok: [0, 1] })).stdout.trim() }))).filter((ref) => ref.sha);
+    const shown = refs.slice(0, 10).map(({ ref }) => `\`${ref.slice(prefix.length)}\``).join(', ');
     if (refs.length) add({ tier: 'A', code: 'tracking', kind: 'tracking', label: `${refs.length} tracking ref${refs.length === 1 ? '' : 's'}`,
       where: [r.name], why: `branches already deleted on \`${r.name}\`: ${shown}${refs.length > 10 ? ', …' : ''}`, mine: true,
       actions: [{ type: 'tracking', remote: r.name, refs }] });
@@ -777,8 +859,9 @@ const SEARCH_QUERY = `query($q:String!,$cursor:String){search(query:$q,type:ISSU
   pageInfo{hasNextPage endCursor} nodes{... on PullRequest{number body}}}}`;
 for (const item of items.filter((i) => i.unrelated && !i.hidden && i.tier === 'C')) {
   const r = remoteByName.get(item.remote);
-  if (!r?.github) continue;
-  const times = (await sgitOut(['log', '--format=%ct', `refs/remotes/${r.name}/${item.label}`])).split('\n').map(Number);
+  if (!r?.github || r.unread) continue;
+  const branch = item.branch ?? item.label;
+  const times = (await sgitOut(['log', '--format=%ct', `refs/remotes/${r.name}/${branch}`])).split('\n').map(Number);
   const day = (seconds) => new Date(seconds * 1000).toISOString().slice(0, 10);
   const q = `repo:${r.full} is:pr created:<=${day(Math.max(...times) + 86_400)} updated:>=${day(Math.min(...times) - 86_400)}`;
   const linked = [];
@@ -787,7 +870,7 @@ for (const item of items.filter((i) => i.unrelated && !i.hidden && i.tier === 'C
   for (let page = 0; ; page++) {
     const data = await graphql(r.github.host, SEARCH_QUERY, { q, cursor }).catch(() => null);
     if (!data) break;
-    for (const pr of data.search.nodes) if (pr.body?.includes(`/${item.label}/`)) linked.push(pr.number);
+    for (const pr of data.search.nodes) if (pr.body?.includes(`/${branch}/`)) linked.push(pr.number);
     if (!data.search.pageInfo.hasNextPage) break;
     if (page === 4) {
       capped = true;
@@ -894,7 +977,9 @@ const KEPT_TEXT = { gate: ['long-lived or protected'], open: ['with an open PR',
   'closed-recent': [`PR closed in the last ${opt.grace} days`, `PRs closed in the last ${opt.grace} days`],
   current: ['checked out in the main folder'], here: ['where you are working'], locked: ['locked worktree', 'locked worktrees'],
   'recent-stash': [`stash newer than ${opt.days} days`, `stashes newer than ${opt.days} days`],
-  unknown: ['could not be compared'], unscanned: ['tracking a remote not scanned'] };
+  unknown: ['could not be compared'], unread: ['on a remote whose PRs could not be read'],
+  'push-elsewhere': ['on a remote that pushes elsewhere'], 'no-push': ['on a remote you cannot push to'],
+  unscanned: ['tracking a remote not scanned'] };
 function keptLine() {
   const counts = new Map();
   for (const item of kept) counts.set(item.code, (counts.get(item.code) ?? 0) + 1);
@@ -982,7 +1067,8 @@ if (hidden.length) report.push(`## Hidden: teammates' unmerged branches (${hidde
 const plan = {
   version: 1, created: started.toISOString(), top, common, options: { ...opt, only: [...opt.only] }, gateExtra,
   remotes: remotes.filter((r) => r.name).map((r) => ({ name: r.name, url: r.url, host: r.github?.host ?? null,
-    repo: r.full ?? null, default: r.default, autoDelete: r.autoDelete ?? null, admin: r.admin ?? false })),
+    repo: r.full ?? null, default: r.default, defaultSha: r.offline ? null : r.defaultSha ?? null,
+    autoDelete: r.autoDelete ?? null, admin: r.admin ?? false, push: r.push ?? null, unread: Boolean(r.unread) })),
   autoDeleteOffers: offers.map((r) => ({ remote: r.name, host: r.github.host, repo: r.full })),
   items: visible.sort((x, y) => RANK[x.tier] - RANK[y.tier] || Number(x.id.slice(1)) - Number(y.id.slice(1)))
     .map(({ sizeOf: _sizeOf, mine: _mine, hidden: _hidden, ...item }) => ({ ...item, actions: item.closePr

@@ -51,11 +51,11 @@ You answer `1 yes, 2 none, 3 C1 C3, 4 yes`. C1 and C3 lose work, so it first lis
 
 > **About to do**, nothing changed yet:
 > - C1 `feat/search-sku`: delete the local branch, then delete it on `origin`; loses 6 files +210 −35
-> - C3 `feat/dark-mode`: close PR #401 with a comment on how to restore it, then delete it on `origin`; loses 9 files +330 −12
+> - C3 `feat/dark-mode`: close PR #401, delete it on `origin`, then comment on the PR how to restore it; loses 9 files +330 −12
 >
 > ⏸️ **Waiting for your answer: 1 question.** Delete these? `yes` or `no`
 
-You reply `yes`. It deletes the 12 A items and C1, closes #401 with that comment and deletes its branch, turns on auto-delete, and ends with what it did and the command that undoes it all: `sh <path>/undo.sh`.
+You reply `yes`. It deletes the 12 A items and C1, closes #401, deletes its branch and comments on it how to restore it, turns on auto-delete, and ends with what it did and the command that undoes it all: `sh <path>/undo.sh`.
 
 ## Run it
 
@@ -64,6 +64,7 @@ Run `/prune-branches` in a repository, alone or followed by text that steers it:
 - `everyone`: teammates' unmerged branches and stale PRs too, when you clean up for a team.
 - `no sync` or `dry run`: skip bringing `main` and the other long-lived branches up to date first.
 - `older than 14 days` or `500 commits behind`: when a branch counts as stale, by default 30 days or 200 commits behind the default branch.
+- `closed PRs kept 3 days`: how long a branch waits after its pull request closed without merge, by default a week.
 - `keep <pattern>`: branches to leave alone this time, such as `keep demo/*`.
 - `local`, `remote`, `worktrees` or `stashes`: check only those.
 - A remote's name: check only that remote.
@@ -77,11 +78,11 @@ It fetches each remote and fast-forwards your `main`, `develop`, `release/*` and
 - ✅ **A · safe to delete**: nothing is lost. Merged branches, their worktrees and their copies on the remote, records of worktrees whose folder is gone, tracking refs of branches the remote already deleted, and the undo data of old clean-ups.
 - ⚠️ **B · check first**: merged, but something may still be lost or in use, such as uncommitted changes, an ignored `.env` that differs from the main folder's, a worktree used in the last day, or commits added after the PR merged.
 - ❓ **C · your call**: work would be lost or a PR closed. Branches stale without a PR, or whose PR was closed without merge; open and draft PRs left idle; branches that share no history with the default branch, such as one holding PR screenshots, with the PRs whose images would break; unused worktrees of long-lived branches; and old stashes.
-- 🔒 **Kept**: long-lived branches (`main`, `master`, `develop`, `gh-pages`, `release/*`, `hotfix/*` and the like), the default branch, branches GitHub protects, branches with a PR active in the last 30 days or closed in the last week, branches newer than 30 days, and the folder you run it in.
+- 🔒 **Kept**: long-lived branches (`main`, `master`, `develop`, `gh-pages`, `release/*`, `hotfix/*`, `1.x` and the like), the default branch, branches GitHub protects, branches with a PR active in the last 30 days or closed in the last week, branches newer than 30 days, the folder you run it in, and branches on a remote you cannot push to or whose pull requests it could not read.
 
 By default it shows your own branches and anyone's merged ones; `everyone` adds the rest. Each B and C row gives its pull request's title, since branch names do not always say what a branch holds.
 
-It changes nothing until you answer, and asks again before anything that loses work. Before each deletion it checks the item again and skips it if anything moved since the scan. It copies every commit it deletes into a bundle first, and writes `undo.sh`, which restores the branches, worktrees, stashes and pull requests; only files never committed in a removed worktree cannot come back. Closing a pull request posts a comment saying why, and how to restore the branch.
+It changes nothing until you answer, and asks again before anything that loses work. A worktree's uncommitted and ignored files go only as that second question listed them: if they change after it, the worktree stays until you see them. Before each deletion it checks the item again and skips it if anything moved since the scan, such as new commits or new activity on its pull request. It copies every commit it deletes into a bundle first, and writes `undo.sh`, which restores the branches, worktrees, stashes and pull requests; only files never committed in a removed worktree cannot come back. Closing a pull request deletes its branch, then posts a comment saying why and how to restore it; if the branch cannot be deleted, the pull request is reopened.
 
 When GitHub's automatic deletion of merged branches is off, it offers to turn it on if you are a repository admin, and otherwise says that an admin can.
 

@@ -17,11 +17,12 @@ Text typed after `/prune-branches` steers the scan through these options of `sca
 | `no sync` or `dry run` | leave out `--sync` |
 | `older than 14 days`, `stale after 2 months` | `--days 14`, `--days 60` |
 | `500 commits behind` | `--behind 500` |
+| `closed PRs kept 3 days` | `--grace 3` |
 | `keep <pattern>` | `--keep <pattern>`, once for each pattern |
 | `local`, `remote`, `worktrees`, `stashes` | `--only` with those parts |
 | a remote's name | `--remote <name>` |
 
-Without text, the scan syncs first and covers every remote, the user's branches and anyone's merged ones; stale means a last commit 30 days ago or 200 commits behind the default branch.
+Without text, the scan syncs first and covers every remote, the user's branches and anyone's merged ones; stale means a last commit 30 days ago or 200 commits behind the default branch, and a branch whose PR closed without merge waits 7 days.
 
 What puts an item in each tier, what each deletion does and how its undo works are in [reference.md](./reference.md). The scripts in [scripts/](./scripts/) need git 2.38 or later, Node 18 or later, and `gh` signed in for GitHub remotes. Run them from the repository, by their path in this skill's folder, written `<skill>` below.
 
@@ -52,12 +53,12 @@ The questions stay open until the user answers them: a reply about something els
 
 Turn the answers into IDs: `yes` to the A question is `A`; `all` is the whole tier, such as `B`; `none` is nothing; IDs and ranges stay as given. A `yes` to an auto-delete question is `--auto-delete <remote>`, with the remote that `autoDeleteOffers` in `plan.json` gives for that repository. When an answer fits more than one reading, ask.
 
-When the picks hold B or C items, run `node <skill>/scripts/prune.mjs <plan.json> <B and C picks> --check`. It changes nothing and lists what each item deletes and loses; on stderr it names the IDs that need `--force`, the worktrees whose uncommitted changes or local files would go. Paste the list, add `> ⏸️ **Waiting for your answer: 1 question.** Delete these? \`yes\` or \`no\``, and end the turn.
+When the picks hold B or C items, run `node <skill>/scripts/prune.mjs <plan.json> <B and C picks> --check`. It changes nothing and lists what each item deletes and loses; on stderr it names the IDs that need `--force`, the worktrees whose uncommitted changes or local files would go. `--force` covers those files only as this check saw them. Paste the list, add `> ⏸️ **Waiting for your answer: 1 question.** Delete these? \`yes\` or \`no\``, and end the turn.
 
 **Done when** the user has said `yes` to the list, or the picks hold only A items and auto-delete answers.
 
 ## 4. Prune and report
 
-Run `node <skill>/scripts/prune.mjs <plan.json> <picks>`, adding `--force <IDs>` with the IDs the check named and `--auto-delete <remote>` for each `yes`. It checks every item again before touching it, skips what changed since the scan, and writes `undo.sh` beside the plan as it goes. Paste its output: what it did, what it skipped and why, and the undo command. When it skipped items that moved since the scan, offer a new scan.
+Run `node <skill>/scripts/prune.mjs <plan.json> <picks>`, adding `--force <IDs>` with the IDs the check named and `--auto-delete <remote>` for each `yes`. It checks every item again before touching it, skips what changed since the scan, and writes `undo.sh` beside the plan as it goes. Paste its output: what it did, what it skipped and why, and the undo command. When it skipped items that moved since the scan, offer a new scan; when it skipped a worktree for files no check showed or that changed since, take that worktree through step 3 again.
 
 **Done when** the output is shown, undo command included.

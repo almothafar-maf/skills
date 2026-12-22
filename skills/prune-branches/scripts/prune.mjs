@@ -5,19 +5,19 @@
 //
 // <ids> are plan IDs such as A3, ranges such as C2-C4, or a whole tier: A, B or C, separated by spaces or commas.
 // --check prints what a run would do and changes nothing. --force <ids> lets those worktrees go with the uncommitted
-// changes and ignored local files the check listed. --auto-delete <remote> turns on GitHub's deletion of merged
-// branches for that remote's repository.
+// changes and ignored local files a --check run listed; a worktree whose files changed since that check is skipped.
+// --auto-delete <remote> turns on GitHub's deletion of merged branches for that remote's repository.
 //
 // Long-lived branches are refused whatever the plan says. Anything that changed since the scan is skipped: a branch or
-// worktree that moved, a PR closed or reopened, a branch that became the head or base of an open PR. Before deleting
-// anything it copies the commits it deletes into a bundle beside the plan, and as it goes it writes undo.sh there,
-// which restores the branches, worktrees, PRs, stashes and the setting. Files never committed in a removed worktree
-// cannot come back.
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+// worktree that moved, a PR closed, reopened or active again, a branch that became the head or base of an open PR. Before
+// deleting anything it copies the commits it deletes into a bundle beside the plan, and as it goes it writes undo.sh
+// there, which restores the branches, worktrees, PRs, stashes and the setting. Files never committed in a removed
+// worktree cannot come back.
+import { createHash } from 'node:crypto';
+import { existsSync, lstatSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { fetchConfig, firstLine, gateOf, git, gitOut, githubRepo, graphql, plural, pool, quote, real, run, size,
-  worktreeState, worktrees } from './lib.mjs';
+import { fetchConfig, firstLine, gateOf, git, gitOut, graphql, plural, pool, quote, real, run, sameRepoUrl, scratchRepo,
+  size, worktreeState, worktrees } from './lib.mjs';
 
 const usage = 'usage: node prune.mjs <plan.json> <ids>... [--check] [--force <ids>] [--auto-delete <remote>]...';
 const opt = { check: false, ids: [], force: [], autoDelete: [] };
@@ -113,22 +113,14 @@ const offers = opt.autoDelete.map((name) => plan.autoDeleteOffers.find((offer) =
 const refSha = async (ref) => (await git(['rev-parse', '--verify', '--quiet', ref], { ok: [0, 1] })).stdout.trim();
 const branchOf = (a) => (a.type === 'remote' ? a.name : a.branch);
 
-async function sameRepo(a, b) {
-  if (a === b) return true;
-  const [x, y] = await Promise.all([githubRepo(a), githubRepo(b)]);
-  return Boolean(x && y) && x.host === y.host && `${x.owner}/${x.name}`.toLowerCase() === `${y.owner}/${y.name}`.toLowerCase();
-}
-
 // What a remote holds now: its branches and default branch and, on GitHub, the open PRs that have each branch to delete
-// as their head, from any repository, or as their base.
+// as their head, from any repository, or as their base. `reason` stops every action on the remote; `noDelete` stops
+// deletions and PR closes only, as tracking refs need neither push access nor PRs.
 async function remoteNow(name, branches) {
   const r = plan.remotes.find((remote) => remote.name === name);
-  const now = { heads: new Map(), prs: new Map(), bases: new Map(), reason: null };
+  const now = { heads: new Map(), prs: new Map(), bases: new Map(), reason: null, noDelete: null };
   const url = await gitOut(['remote', 'get-url', name]).catch(() => null);
   if (!r || url !== r.url) return { ...now, reason: `\`${name}\` points elsewhere now; scan again` };
-  const pushUrl = await gitOut(['remote', 'get-url', '--push', name]);
-  if (!(await sameRepo(url, pushUrl))) return { ...now, reason: `\`${name}\` pushes to ${pushUrl}, not where it fetches from` };
-  if (r.host && !r.repo) return { ...now, reason: `the scan could not read \`${name}\` on GitHub, so its PRs are unknown` };
   const listed = await git(['ls-remote', '--symref', name, 'HEAD', 'refs/heads/*'], { ok: [0, 128] });
   if (listed.code !== 0) return { ...now, reason: `could not reach \`${name}\`: ${firstLine(listed.stderr)}` };
   for (const line of listed.stdout.split('\n')) {
@@ -137,13 +129,21 @@ async function remoteNow(name, branches) {
     if (symref) now.default = symref[1];
     else if (head) now.heads.set(head[2], head[1]);
   }
-  if (!r.repo || !branches.length) return now;
+  // A second url, or a pushurl, would take the deletions to repositories the scan never read.
+  const elsewhere = [];
+  for (const push of (await gitOut(['remote', 'get-url', '--push', '--all', name])).split('\n').filter(Boolean)) {
+    if (!(await sameRepoUrl(url, push))) elsewhere.push(push);
+  }
+  if (elsewhere.length) now.noDelete = `\`${name}\` pushes to ${elsewhere.join(', ')}, which is not where it fetches from`;
+  else if (r.unread || (r.host && !r.repo)) now.noDelete = `the scan could not read \`${name}\` on GitHub, so its PRs are unknown`;
+  else if (r.push === false) now.noDelete = `you cannot push to \`${r.repo}\``;
+  if (now.noDelete || !r.repo || !branches.length) return now;
   const [owner, repo] = r.repo.split('/');
   try {
     for (let i = 0; i < branches.length; i += 40) {
       const chunk = branches.slice(i, i + 40);
       const fields = chunk.map((branch, j) => `h${j}:ref(qualifiedName:${JSON.stringify(`refs/heads/${branch}`)}){`
-        + 'associatedPullRequests(states:OPEN,first:20){nodes{number headRefOid baseRepository{nameWithOwner}}}} '
+        + 'associatedPullRequests(states:OPEN,first:20){nodes{number headRefOid updatedAt baseRepository{nameWithOwner}}}} '
         + `b${j}:pullRequests(states:OPEN,baseRefName:${JSON.stringify(branch)},first:1){nodes{number}}`).join(' ');
       const data = (await graphql(r.host, `query($owner:String!,$name:String!){repository(owner:$owner,name:$name){`
         + `${fields}}}`, { owner, name: repo })).repository;
@@ -153,7 +153,7 @@ async function remoteNow(name, branches) {
       });
     }
   } catch (error) {
-    return { ...now, reason: `could not read the open PRs of ${r.repo}: ${firstLine(error.message)}` };
+    return { ...now, noDelete: `could not read the open PRs of ${r.repo}: ${firstLine(error.message)}` };
   }
   return now;
 }
@@ -201,7 +201,8 @@ async function check(a) {
     const dirty = [...state.modified, ...state.untracked];
     const submodules = existsSync(join(path, '.gitmodules'));
     // Git refuses a worktree with changes or submodules unless forced; the checks here stand in for its own.
-    return { state, dirty, submodules, force: dirty.length > 0 || submodules, needsForce: dirty.length + state.localFiles.length > 0 };
+    return { state, dirty, submodules, force: dirty.length > 0 || submodules,
+      needsForce: dirty.length + state.localFiles.length > 0 || state.capped };
   }
   if (a.type === 'local') {
     if (gateOf(a.name, plan.gateExtra)) return { skip: longLived(a.name) };
@@ -216,7 +217,7 @@ async function check(a) {
     const name = branchOf(a);
     const now = remotesNow.get(a.remote);
     if (gateOf(name, plan.gateExtra) || name === now.default) return { skip: longLived(name) };
-    if (now.reason) return { skip: now.reason };
+    if (now.reason || now.noDelete) return { skip: now.reason ?? now.noDelete };
     const sha = now.heads.get(name);
     if (!sha) return { gone: true };
     if (sha !== a.sha) return { skip: `\`${a.remote}/${name}\` moved since the scan (now ${sha.slice(0, 7)}); scan again` };
@@ -225,8 +226,10 @@ async function check(a) {
     const prs = now.prs.get(name) ?? [];
     if (a.type === 'remote') return prs.length ? { skip: `it is now the branch of open PR ${prList(prs)}` } : {};
     const own = (pr) => pr.number === a.number && pr.baseRepository.nameWithOwner.toLowerCase() === a.repo.toLowerCase();
-    if (!prs.some((pr) => own(pr) && pr.headRefOid === a.sha)) return { skip: `PR #${a.number} is closed or has new commits; scan again` };
-    const others = prs.filter((pr) => !own(pr));
+    const pr = prs.find(own);
+    if (!pr || pr.headRefOid !== a.sha) return { skip: `PR #${a.number} is closed or has new commits; scan again` };
+    if (a.updatedAt && pr.updatedAt !== a.updatedAt) return { skip: `PR #${a.number} had activity since the scan; scan again` };
+    const others = prs.filter((other) => !own(other));
     return others.length ? { skip: `it is also the branch of open PR ${prList(others)}` } : {};
   }
   if (a.type === 'stash') {
@@ -235,10 +238,13 @@ async function check(a) {
   if (a.type === 'tracking') {
     const now = remotesNow.get(a.remote);
     if (now.reason) return { skip: now.reason };
+    const prefix = `refs/remotes/${a.remote}/`;
     const refs = [];
     for (const ref of a.refs) {
+      // Only the remote's own tracking refs go, so a plan can never name a local branch or tag here.
+      if (!ref.ref.startsWith(prefix)) continue;
       // A branch pushed again since the scan keeps its tracking ref.
-      if (now.heads.has(ref.ref.replace(`refs/remotes/${a.remote}/`, ''))) continue;
+      if (now.heads.has(ref.ref.slice(prefix.length))) continue;
       if (await refSha(ref.ref) === ref.sha) refs.push(ref);
     }
     return refs.length ? { refs } : { gone: true };
@@ -255,15 +261,56 @@ const listFiles = (files) => `${files.slice(0, 5).map((file) => `\`${file}\``).j
 function loses({ dirty, state }) {
   return [dirty.length ? `${plural(dirty.length, 'uncommitted change')} (${listFiles(dirty)})` : '',
     state.localFiles.length ? `ignored ${listFiles(state.localFiles)}, which ${state.localFiles.length === 1 ? 'differs'
-      : 'differ'} from the main folder's` : ''].filter(Boolean).join(' and ');
+      : 'differ'} from the main folder's` : '',
+    state.capped ? 'ignored folders too big to check file by file' : ''].filter(Boolean).join(' and ');
+}
+
+// The files a worktree would lose, as they are: the paths, sizes and times of its changed, untracked and ignored local
+// files. --force covers them only as a --check run saw them, so a file written or changed after the check is never
+// deleted unseen.
+async function fingerprint(path, state) {
+  const status = (await git(['-C', path, 'status', '--porcelain=v1', '-z', '--untracked-files=all'])).stdout;
+  const fields = status.split('\0');
+  const files = [...state.localFiles];
+  for (let i = 0; i < fields.length; i++) {
+    if (!fields[i]) continue;
+    files.push(fields[i].slice(3));
+    if (/^(?:[RC].|.[RC])/.test(fields[i])) i++;
+  }
+  const hash = createHash('sha256').update(`${status}\0${state.capped}`);
+  for (const file of files) {
+    const stat = lstatSync(join(path, file), { throwIfNoEntry: false });
+    hash.update(`\0${file}\0${stat ? `${stat.size} ${stat.mtimeMs}` : 'gone'}`);
+  }
+  return hash.digest('hex');
+}
+
+const checkedPath = join(outDir, 'checked.json');
+let checked = {};
+try {
+  checked = JSON.parse(readFileSync(checkedPath, 'utf8'));
+} catch {
+  // No check has run for this plan yet.
+}
+
+// Why a worktree that would lose files must stay, or nothing when it can go.
+async function forceGate(item, a) {
+  try {
+    a.check.print = await fingerprint(a.path, a.check.state);
+  } catch (error) {
+    return `could not read it: ${firstLine(error.stderr || error.message)}`;
+  }
+  if (opt.check) return null;
+  if (!forced.has(item.id)) return `it has ${loses(a.check)}; confirm to delete them`;
+  const seen = checked[`${item.id} ${a.path}`];
+  if (!seen) return 'no --check run showed its files, so --force cannot cover them';
+  return seen === a.check.print ? null : 'its files changed since the check; run the check again';
 }
 
 await pool(items, 8, async (item) => {
   for (const a of item.actions) {
     a.check = await check(a);
-    if (!a.check.skip && a.check.needsForce && !forced.has(item.id) && !opt.check) {
-      a.check.skip = `it has ${loses(a.check)}; confirm to delete them`;
-    }
+    if (!a.check.skip && a.check.needsForce) a.check.skip = await forceGate(item, a);
     if (a.check.skip) {
       item.skip = a.check.skip;
       break;
@@ -290,7 +337,9 @@ function describe(item) {
     }
     if (a.type === 'local') return 'delete the local branch';
     if (a.type === 'remote') return `delete it on \`${a.remote}\``;
-    if (a.type === 'close-pr') return `close PR #${a.number} with a comment on how to restore it, then delete it on \`${a.remote}\``;
+    if (a.type === 'close-pr') {
+      return `close PR #${a.number}, delete it on \`${a.remote}\`, then comment on the PR how to restore it`;
+    }
     if (a.type === 'stash') return 'drop it';
     if (a.type === 'tracking') return `drop ${plural(a.check.refs.length, 'ref')}`;
     if (a.type === 'records') return `delete ${plural(a.check.paths.length, 'folder')}`;
@@ -301,6 +350,8 @@ function describe(item) {
 
 if (opt.check) {
   const go = items.filter(ready);
+  const prints = go.flatMap((item) => item.actions.filter((a) => a.check.print).map((a) => [`${item.id} ${a.path}`, a.check.print]));
+  if (prints.length) writeFileSync(checkedPath, JSON.stringify({ ...checked, ...Object.fromEntries(prints) }));
   const lines = ['**About to do**, nothing changed yet:', ...go.map(describe),
     ...offers.map((offer) => `- turn on auto-delete of merged branches for \`${offer.repo}\``)];
   const skipped = items.filter((item) => item.skip);
@@ -316,17 +367,25 @@ if (opt.check) {
 // --- The run ------------------------------------------------------------------------------------------------------
 
 const undoPath = join(outDir, 'undo.sh');
-const undoBefore = existsSync(undoPath) ? readFileSync(undoPath, 'utf8')
+const hadUndo = existsSync(undoPath);
+const undoBefore = hadUndo ? readFileSync(undoPath, 'utf8')
   : '#!/bin/sh\n# Undoes branch clean-ups: run it whole with `sh undo.sh`, or copy the lines you need. Files never committed\n'
   + '# in a removed worktree cannot come back.\n';
 // Undo lines in the order they must run: the commits first, then the branches, then what needs them.
 const undo = { commits: [], local: [], remote: [], prs: [], worktrees: [], stashes: [], tracking: [], settings: [] };
 const runTitle = `# ${new Date().toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}: `
   + `${compact(chosen)}${offers.length ? ` and auto-delete for ${offers.map((offer) => offer.repo).join(', ')}` : ''}`;
+let wroteUndo = false;
 function writeUndo() {
   const lines = Object.values(undo).flat();
   if (lines.length > undo.commits.length) {
     writeFileSync(undoPath, `${undoBefore}\n${runTitle}\ncd ${quote(plan.top)} || exit 1\n${lines.join('\n')}\n`, { mode: 0o755 });
+    wroteUndo = true;
+  } else if (wroteUndo) {
+    // The run's only change was taken back, such as a PR reopened because its branch stayed.
+    if (hadUndo) writeFileSync(undoPath, undoBefore, { mode: 0o755 });
+    else rmSync(undoPath, { force: true });
+    wroteUndo = false;
   }
 }
 
@@ -344,11 +403,12 @@ async function saveCommits(list, path) {
     else if (a.type === 'remote' || a.type === 'close-pr') wanted.set(a.sha, a);
   }
   if (!wanted.size) return { path: null, missing: [] };
-  scratch = mkdtempSync(join(tmpdir(), 'prune-branches-'));
-  const format = await gitOut(['rev-parse', '--show-object-format']).catch(() => 'sha1');
-  await git(['init', '-q', '--bare', `--object-format=${format}`, scratch]);
-  writeFileSync(join(scratch, 'objects', 'info', 'alternates'), `${join(plan.common, 'objects')}\n`);
-  const sgit = (more, options) => git([`--git-dir=${scratch}`, '-c', 'gc.auto=0', ...more], options);
+  const env = await fetchConfig();
+  scratch = await scratchRepo(plan.common);
+  const sgit = (more, options = {}) => git([`--git-dir=${scratch}`, '-c', 'gc.auto=0', ...more],
+    { ...options, env: { ...env, ...options.env } });
+  const commitOf = async (rev) => (await sgit(['rev-parse', '--verify', '--quiet', `${rev}^{commit}`], { ok: [0, 1, 128] }))
+    .stdout.trim();
   const present = async () => new Set((await sgit(['cat-file', '--batch-check'], { input: `${[...wanted.keys()].join('\n')}\n` }))
     .stdout.split('\n').filter((line) => line && !line.endsWith(' missing')).map((line) => line.split(' ')[0]));
   let have = await present();
@@ -360,11 +420,10 @@ async function saveCommits(list, path) {
     fetches.get(a.remote).push(branchOf(a));
   }
   if (fetches.size) {
-    const config = await fetchConfig();
     let n = 0;
     for (const [remote, names] of fetches) {
       const url = plan.remotes.find((r) => r.name === remote).url;
-      await sgit([...config, 'fetch', '-q', '--no-tags', url, ...names.map((name) => `+refs/heads/${name}:refs/fetched/${n++}`)],
+      await sgit(['fetch', '-q', '--no-tags', url, ...names.map((name) => `+refs/heads/${name}:refs/fetched/${n++}`)],
         { ok: [0, 1, 128] });
     }
     have = await present();
@@ -373,11 +432,20 @@ async function saveCommits(list, path) {
   const missing = [...wanted.keys()].filter((sha) => !have.has(sha));
   if (!shas.length) return { path: null, missing };
   await sgit(['update-ref', '--stdin'], { input: shas.map((sha, i) => `create refs/undo/${i} ${sha}\n`).join('') });
-  // The default branches stay, so the bundle leaves out what they hold.
+  // The default branches stay, so the bundle leaves out what they hold: up to where this repository's copy of each and
+  // the remote's branch agree. A copy left on commits the remote has since rewound loses them at the next fetch, and the
+  // bundle has to hold them. With the remote out of reach, the copy is all there is to go on.
   const bases = [];
-  for (const r of plan.remotes) {
-    const sha = r.default ? await refSha(`refs/remotes/${r.name}/${r.default}`) : '';
-    if (sha) bases.push(`^${sha}`);
+  for (const [i, r] of plan.remotes.entries()) {
+    const copy = r.default ? await refSha(`refs/remotes/${r.name}/${r.default}`) : '';
+    if (!copy) continue;
+    let now = r.defaultSha ? await commitOf(r.defaultSha) : '';
+    if (r.defaultSha && !now) {
+      await sgit(['fetch', '-q', '--no-tags', r.url, `+refs/heads/${r.default}:refs/bases/${i}`], { ok: [0, 1, 128] });
+      now = await commitOf(`refs/bases/${i}`);
+    }
+    const base = now ? (await sgit(['merge-base', copy, now], { ok: [0, 1] })).stdout.trim() : copy;
+    if (base) bases.push(`^${base}`);
   }
   const made = await sgit(['bundle', 'create', '-q', path, '--stdin'],
     { input: `${[...shas.map((_, i) => `refs/undo/${i}`), ...bases].join('\n')}\n`, ok: [0, 128] });
@@ -455,52 +523,82 @@ for (const { item, a } of of('local')) {
   writeUndo();
 }
 
-// A PR is closed before its branch goes, so it closes with the comment rather than because its branch went. GitHub
-// writes run once: a retry could post the comment twice.
+// A PR is closed before its branch goes, so it closes as a clean-up rather than because its branch went. Its comment
+// follows once the branch is gone, as it says so; a PR whose branch stays is reopened. GitHub writes run once: a retry
+// could post the comment twice.
 const closeComment = (a) => `Closed in a branch clean-up${a.idle != null ? ` after ${a.idle} days without activity` : ''}. `
   + `The branch \`${a.branch}\` is deleted too; its last commit was ${a.sha}. To carry on, restore the branch with the `
-  + '**Restore branch** button below, then reopen this pull request.';
+  + '**Restore branch** button on this pull request, then reopen it.';
+const closed = [];
 for (const { item, a } of of('close-pr')) {
   try {
-    await run('gh', ['pr', 'close', String(a.number), '-R', `${a.host}/${a.repo}`, '--comment', closeComment(a)]);
+    await run('gh', ['pr', 'close', String(a.number), '-R', `${a.host}/${a.repo}`]);
   } catch (error) {
     fault(item, `could not close PR #${a.number}: ${errorText(error)}`);
     continue;
   }
-  undo.prs.push(`gh pr reopen ${a.number} -R ${quote(`${a.host}/${a.repo}`)}`);
+  a.reopen = `gh pr reopen ${a.number} -R ${quote(`${a.host}/${a.repo}`)}`;
+  undo.prs.push(a.reopen);
   done.prs++;
+  closed.push({ item, a });
   writeUndo();
 }
 
-// Remote branches go in batches, each deletion leased on the commit the scan saw.
+// Remote branches go in batches, each deletion leased on the commit the scan saw. A branch two items share goes once:
+// the same ref twice in one push fails the whole push.
 const deletions = new Map();
 for (const { item, a } of [...of('remote'), ...of('close-pr')]) {
-  if (!deletions.has(a.remote)) deletions.set(a.remote, []);
-  deletions.get(a.remote).push({ item, a, name: branchOf(a) });
+  if (!deletions.has(a.remote)) deletions.set(a.remote, new Map());
+  const names = deletions.get(a.remote);
+  if (!names.has(branchOf(a))) names.set(branchOf(a), []);
+  names.get(branchOf(a)).push({ item, a });
 }
-for (const [remote, list] of deletions) {
+for (const [remote, names] of deletions) {
+  const list = [...names];
   for (let i = 0; i < list.length; i += 50) {
     const batch = list.slice(i, i + 50);
     const pushed = await git(['push', '--porcelain', '--no-verify',
-      ...batch.map(({ a, name }) => `--force-with-lease=refs/heads/${name}:${a.sha}`), remote,
-      ...batch.map(({ name }) => `:refs/heads/${name}`)], { ok: [0, 1, 128] });
+      ...batch.map(([name, users]) => `--force-with-lease=refs/heads/${name}:${users[0].a.sha}`), remote,
+      ...batch.map(([name]) => `:refs/heads/${name}`)], { ok: [0, 1, 128] });
     // A done deletion reads `:refs/heads/b`; a refused one can read `(delete):refs/heads/b`.
     const results = new Map(pushed.stdout.split('\n').map((line) => line.split('\t'))
       .map(([flag, ref, summary]) => [ref?.split(':').pop(), { flag, summary }])
       .filter(([to]) => to?.startsWith('refs/heads/')).map(([to, result]) => [to.slice(11), result]));
-    for (const { item, a, name } of batch) {
+    for (const [name, users] of batch) {
       const result = results.get(name);
       if (result?.flag === '-') {
-        undo.remote.push(`git push --no-verify ${quote(remote)} ${a.sha}:${quote(`refs/heads/${name}`)}`);
+        undo.remote.push(`git push --no-verify ${quote(remote)} ${users[0].a.sha}:${quote(`refs/heads/${name}`)}`);
         done.remote.set(remote, (done.remote.get(remote) ?? 0) + 1);
-      } else if (/stale info/.test(result?.summary ?? '')) {
-        fault(item, `\`${remote}/${name}\` moved since the scan; scan again`);
-      } else {
-        fault(item, result?.summary ?? (firstLine(pushed.stderr) || 'the push failed'));
+        for (const { a } of users) a.deleted = true;
+        continue;
       }
+      const reason = /stale info/.test(result?.summary ?? '') ? `\`${remote}/${name}\` moved since the scan; scan again`
+        : result?.summary ?? (firstLine(pushed.stderr) || 'the push failed');
+      for (const { item } of users) fault(item, reason);
     }
     writeUndo();
   }
+}
+
+for (const { item, a } of closed) {
+  const repo = `${a.host}/${a.repo}`;
+  if (a.deleted) {
+    try {
+      await run('gh', ['pr', 'comment', String(a.number), '-R', repo, '--body', closeComment(a)]);
+    } catch (error) {
+      problems.push(`- PR #${a.number} is closed, but its comment on how to restore the branch failed: ${errorText(error)}`);
+    }
+    continue;
+  }
+  try {
+    await run('gh', ['pr', 'reopen', String(a.number), '-R', repo]);
+    undo.prs.splice(undo.prs.indexOf(a.reopen), 1);
+    done.prs--;
+    item.failed = `${item.failed ?? 'its branch stayed'}; PR #${a.number} was reopened`;
+  } catch (error) {
+    item.failed = `${item.failed ?? 'its branch stayed'}; PR #${a.number} stays closed: ${errorText(error)}`;
+  }
+  writeUndo();
 }
 
 for (const { item, a } of of('stash')) {

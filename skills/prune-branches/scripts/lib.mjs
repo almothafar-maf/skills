@@ -1,6 +1,7 @@
 // lib.mjs: helpers shared by scan.mjs and prune.mjs.
 import { spawn } from 'node:child_process';
-import { readFileSync, realpathSync, statSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -38,14 +39,58 @@ export function real(path) {
   }
 }
 
-// Fetches from a remote URL need this repository's own URL rewrites, credential helpers and SSH command.
+// Config entries as git prints them with -z: the key, a newline and the value; a key alone is a boolean set to true.
+const configEntries = (out) => out.split('\0').filter(Boolean).map((entry) => {
+  const newline = entry.indexOf('\n');
+  return newline < 0 ? [entry, 'true'] : [entry.slice(0, newline), entry.slice(newline + 1)];
+});
+
+// This repository's URL rewrites, credential helpers, HTTP settings and SSH command, for git commands in a scratch
+// repository, which fetch. They go in the environment after any entries already there: other users can read a command
+// line, and an http.extraHeader can hold a token.
 export async function fetchConfig() {
-  const out = (await git(['config', '--local', '--get-regexp', '^(url|credential|http)\\.|^core\\.sshcommand$'],
-    { ok: [0, 1] })).stdout;
-  return out.split('\n').filter(Boolean).flatMap((line) => {
-    const space = line.indexOf(' ');
-    return ['-c', space < 0 ? line : `${line.slice(0, space)}=${line.slice(space + 1)}`];
+  const out = (await git(['config', '--local', '--includes', '-z', '--get-regexp',
+    '^(url|credential|http)\\.|^core\\.sshcommand$'], { ok: [0, 1] })).stdout;
+  const first = Number(process.env.GIT_CONFIG_COUNT) || 0;
+  const entries = configEntries(out);
+  const env = entries.length ? { GIT_CONFIG_COUNT: String(first + entries.length) } : {};
+  entries.forEach(([key, value], i) => {
+    env[`GIT_CONFIG_KEY_${first + i}`] = key;
+    env[`GIT_CONFIG_VALUE_${first + i}`] = value;
   });
+  return env;
+}
+
+// A bare repository that reads this one's objects through alternates and writes only to itself, so comparisons and
+// fetches leave this one as it was. It sits in the git folder, so includeIf "gitdir:" settings, such as an SSH key for
+// work repositories, apply to it as they do here, and it holds this one's remote URLs, for includeIf
+// "hasconfig:remote.*.url:". A partial clone's settings come too, so it can fetch the file contents such a clone lacks.
+// Scratch repositories that killed runs left behind go once a day old.
+export async function scratchRepo(common) {
+  const parent = join(common, 'prune-branches');
+  let path;
+  try {
+    mkdirSync(parent, { recursive: true });
+    for (const name of readdirSync(parent).filter((entry) => entry.startsWith('.scratch-'))) {
+      const made = statSync(join(parent, name), { throwIfNoEntry: false })?.mtimeMs ?? Date.now();
+      if (Date.now() - made > DAY) rmSync(join(parent, name), { recursive: true, force: true });
+    }
+    path = mkdtempSync(join(parent, '.scratch-'));
+  } catch {
+    path = mkdtempSync(join(tmpdir(), 'prune-branches-'));
+  }
+  // Always named: init.defaultObjectFormat or GIT_DEFAULT_HASH would otherwise pick it, and alternates need this one's.
+  const format = await gitOut(['rev-parse', '--show-object-format']).catch(() => 'sha1');
+  await git(['init', '-q', '--bare', `--object-format=${format}`, path]);
+  writeFileSync(join(path, 'objects', 'info', 'alternates'), `${join(common, 'objects')}\n`);
+  const copied = configEntries((await git(['config', '--local', '-z', '--get-regexp',
+    '^remote\\..+\\.(url|promisor|partialclonefilter)$|^extensions\\.partialclone$'], { ok: [0, 1] })).stdout);
+  for (const [key, value] of copied) await git([`--git-dir=${path}`, 'config', '--add', key, value]);
+  // Git reads extensions such as partialClone only in a repository of format version 1.
+  if (copied.some(([key]) => key === 'extensions.partialclone')) {
+    await git([`--git-dir=${path}`, 'config', 'core.repositoryformatversion', '1']);
+  }
+  return path;
 }
 
 // The worktrees of the repository in the current folder; the first is the main one.
@@ -72,8 +117,14 @@ export async function worktrees() {
     prunable: w.prunable !== undefined }));
 }
 
-// Ignored files a worktree removal deletes without asking that may hold local settings or secrets.
-const LOCAL_FILE = /^(\.env(\..*)?|.*\.(local|pem|key|p12|pfx|jks|keystore|tfvars|tfstate)|local\.properties|\.npmrc|\.pypirc|credentials.*|secrets?\..*)$/i;
+// Ignored files a worktree removal deletes without asking that may hold local settings or secrets, such as .env, .envrc,
+// prod.key, settings.local.json and docker-compose.override.yml.
+const LOCAL_FILE = /^(\.env(rc|\..*)?|.*\.(pem|key|p12|pfx|jks|keystore|tfvars|tfstate)|\.npmrc|\.pypirc|credentials.*|secrets?\..*)$|(^|[._-])(local|override)([._-]|$)/i;
+// Folders of packages, build output, caches and other repositories: slow to walk, and they hold no settings.
+const HEAVY = new Set(['node_modules', 'bower_components', 'vendor', 'Pods', '.venv', 'venv', 'target', 'dist', 'build', 'out',
+  '.gradle', '__pycache__', '.next', '.nuxt', '.cache', 'coverage', '.terraform', '.pytest_cache', '.mypy_cache', '.tox', 'bin',
+  'obj', '.dart_tool', 'DerivedData', '.parcel-cache', '.turbo', '.svelte-kit', '.angular', '.git']);
+const WALK_LIMIT = 10_000;
 const sameFile = (a, b) => {
   try {
     return statSync(a).size === statSync(b).size && readFileSync(a).equals(readFileSync(b));
@@ -82,24 +133,58 @@ const sameFile = (a, b) => {
   }
 };
 
+// The local files under an ignored folder, without following symlinks or entering HEAVY folders. Past WALK_LIMIT entries
+// in one worktree it stops and sets budget.capped.
+function localFilesUnder(root, dir, budget) {
+  const found = [];
+  const queue = [dir];
+  while (queue.length) {
+    const current = queue.shift();
+    let entries;
+    try {
+      entries = readdirSync(join(root, current), { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const entry of entries) {
+      if (--budget.left < 0) {
+        budget.capped = true;
+        return found;
+      }
+      const path = join(current, entry.name);
+      if (entry.isDirectory()) {
+        if (!HEAVY.has(entry.name)) queue.push(path);
+      } else if (entry.isFile() && LOCAL_FILE.test(entry.name)) {
+        found.push(path);
+      }
+    }
+  }
+  return found;
+}
+
 // What removing a worktree folder would lose: changed and untracked files, and ignored local files, such as .env,
-// that differ from the main folder's copy.
+// that differ from the main folder's copy, including those inside ignored folders such as .claude/. `capped` means some
+// ignored folders were too big to check in full.
 export async function worktreeState(path, mainPath) {
   const status = await git(['-C', path, 'status', '--porcelain=v1', '-z', '--ignored=matching'], { ok: [0, 128] });
-  const state = { modified: [], untracked: [], localFiles: [], error: status.code === 0 ? null : firstLine(status.stderr) };
+  const state = { modified: [], untracked: [], localFiles: [], capped: false,
+    error: status.code === 0 ? null : firstLine(status.stderr) };
+  const budget = { left: WALK_LIMIT, capped: false };
   const fields = status.stdout.split('\0');
   for (let i = 0; i < fields.length; i++) {
     const entry = fields[i];
     if (!entry) continue;
     const file = entry.slice(3);
     if (entry.startsWith('!!')) {
-      if (!file.endsWith('/') && LOCAL_FILE.test(basename(file)) && !sameFile(join(path, file), join(mainPath, file))) {
-        state.localFiles.push(file);
-      }
+      let candidates = [];
+      if (!file.endsWith('/')) candidates = LOCAL_FILE.test(basename(file)) ? [file] : [];
+      else if (!HEAVY.has(basename(file))) candidates = localFilesUnder(path, file, budget);
+      for (const local of candidates) if (!sameFile(join(path, local), join(mainPath, local))) state.localFiles.push(local);
     } else if (entry.startsWith('??')) state.untracked.push(file);
     else state.modified.push(file);
-    if (/^[RC]/.test(entry)) i++;
+    if (/^(?:[RC].|.[RC])/.test(entry)) i++;
   }
+  state.capped = budget.capped;
   return state;
 }
 
@@ -135,18 +220,20 @@ export async function graphql(host, query, variables = {}) {
   return body.data;
 }
 
-// Branches the skill never deletes, whatever the scan finds: long-lived names, release lines and bot branches. A user
-// may add patterns with --keep; nothing removes these.
+// Branches the skill never deletes, whatever the scan finds: long-lived names, release and maintenance lines, and bot
+// branches such as release-please's. A user may add patterns with --keep; nothing removes these.
 export const GATE_NAMES = ['main', 'master', 'develop', 'development', 'dev', 'trunk', 'staging', 'stage', 'production',
-  'prod', 'qa', 'uat', 'stable', 'gh-pages'];
-export const GATE_PATTERNS = ['release/*', 'releases/*', 'hotfix/*', 'hotfixes/*', 'support/*', 'gh-readonly-queue/*',
-  'release-please--*'];
+  'prod', 'qa', 'uat', 'stable', 'release', 'hotfix', 'next', 'next-major', 'beta', 'alpha', 'gh-pages'];
+export const GATE_PATTERNS = ['release/*', 'releases/*', 'release-*', 'release_*', 'releases-*', 'hotfix/*', 'hotfixes/*',
+  'hotfix-*', 'hotfixes-*', 'support/*', 'gh-readonly-queue/*'];
+// Maintenance lines as semantic-release names them, such as 1.x, 1.2.x and v2.x.
+const VERSION_LINE = /^v?\d+(\.\d+)*\.x$/i;
 
 const globToRegExp = (glob) => new RegExp(`^${glob.split('*').map((part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`);
 
 // The gate entry that holds a branch, or null. `extra` holds default branch names and --keep patterns.
 export function gateOf(name, extra = []) {
-  if (GATE_NAMES.includes(name)) return name;
+  if (GATE_NAMES.includes(name) || VERSION_LINE.test(name)) return name;
   return [...extra, ...GATE_PATTERNS].find((pattern) => globToRegExp(pattern).test(name)) ?? null;
 }
 
@@ -188,6 +275,13 @@ export async function githubRepo(url) {
   if (host === 'ssh.github.com') host = 'github.com';
   if (host !== 'github.com' && host !== process.env.GH_HOST) return null;
   return { host, owner: owner.replace(/^\/+/, ''), name };
+}
+
+// Whether two remote URLs point at the same repository: equal, or the same GitHub repository by SSH or HTTPS.
+export async function sameRepoUrl(a, b) {
+  if (a === b) return true;
+  const [x, y] = await Promise.all([githubRepo(a), githubRepo(b)]);
+  return Boolean(x && y) && x.host === y.host && `${x.owner}/${x.name}`.toLowerCase() === `${y.owner}/${y.name}`.toLowerCase();
 }
 
 export const DAY = 86_400_000;
