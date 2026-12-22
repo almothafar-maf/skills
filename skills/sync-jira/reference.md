@@ -14,7 +14,7 @@ Every call takes the config's cloudId. Ask searches for only the fields you need
 
 - **Sprint**: `listJiraBoardSprints` for the config's board with `state` `active` lists every sprint running on the board, including other boards' sprints that share its tickets, so keep the one whose `originBoardId` is the config's board. When none is, use the first sprint that `state` `future` lists with that `originBoardId`, the next one the team starts. Other boards may run sprints with the same names at the same time, so match the board id, never the name. A response with `sprintAssignment.assigned: false` still created the ticket: set its sprint with `transitionJiraIssue`'s `sprintId` instead of creating it again.
 - **Starting status**: a new ticket starts in To Do; `transitionJiraIssue` with the in-progress transition's id as `transitionId` moves it on after the create.
-- **Already on dev**: create the ticket with its complete description, `How to check` included, then `transitionJiraIssue` to the in-progress status and on to testing. Re-read its status before reporting it.
+- **Already on dev**: create the ticket with its complete description, `How to check` included, then `transitionJiraIssue` to the in-progress status and on to testing, where it gets its [QA comment](./templates.md#qa-comment). Re-read its status before reporting it.
 - **Rate limit**: about a dozen creates at once can answer HTTP 429 and create nothing; batches of up to five go through. After any failed create, search `project = <KEY> AND reporter = currentUser() AND created >= -1h` before retrying, so a retry never duplicates a ticket.
 
 ## Editing a ticket

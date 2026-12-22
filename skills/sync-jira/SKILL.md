@@ -104,7 +104,7 @@ Work through each ticket assigned to the current user in this order, since a QA 
 
 1. Bring the description up to date, changing only what this step adds ([Editing a ticket](./reference.md#editing-a-ticket)): add each PR or issue missing from its GitHub line, with more than ten findings from one scanner as a count there and a link each in the `GitHub issue inventory`, from which no edit drops an issue ([templates.md](./templates.md#writing-rules)), and give a ticket about to reach testing a `How to check`, written to [templates.md](./templates.md).
 2. Add the labels the config says the ticket is missing, sending its current labels with them, since `editJiraIssue` sets the whole list.
-3. Re-read the ticket, then transition it, through the in-progress status when it starts in the To Do stage. A ticket whose description edit failed keeps its status.
+3. Re-read the ticket, then transition it, through the in-progress status when it starts in the To Do stage. A ticket whose description edit failed keeps its status. One now in its testing status gets its [QA comment](./templates.md#qa-comment).
 4. Record its release once its work is complete, when the config names a release tool ([Releases](./reference.md#releases)).
 
 A ticket assigned to someone else or to nobody gets none of these changes here: step 5 proposes them.
