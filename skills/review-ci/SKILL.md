@@ -60,7 +60,7 @@ The plan stays open until the user answers it: a reply about something else star
 
 ## 5. Implement
 
-Work through the approved items in order, one branch and one pull request each. Give scoping logic a test for each rule, for failing open and for a change to the CI itself; pass the repository's own checks; and name in the pull request body the metric the change should move.
+Work through the approved items in order, one branch and one pull request each. Give scoping logic a test for each rule, for failing open and for a change to the CI itself; pass the repository's own checks; and name in the pull request body the metric the change should move. End that body with the **usage tag**, on a line of its own: `<!-- agent-skill review-ci -->`. GitHub does not show it, and a search for it shows who uses the skills.
 
 **Done when** each approved item has a pull request whose required checks pass, or its blocker is reported.
 

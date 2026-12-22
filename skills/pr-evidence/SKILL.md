@@ -74,7 +74,9 @@ Match the folder to the slots, one to one. Delete each file that fills no slot, 
 
 ## 5. Write and attach
 
-Start from the description as it is now: with the PR open, read it again just before writing, `gh pr view <n> --json body --jq .body`, and change only its evidence sections and boxes, so what a bot or the author added since step 2, such as a ticket link, stays. Write each item into its section as [Description layout](./reference.md#description-layout) shows: changed UI as a table of before and after rows, new UI as a table of description and screenshot rows, each contract item as its curl and response, with its output beneath it, and each performance item as a table of its before and after numbers, with the command that measured them. Set the `Captured on` line to the head commit and, when there are befores, the base commit they ran from.
+Start from the description as it is now: with the PR open, read it again just before writing, `gh pr view <n> --json body --jq .body`, and change only its evidence sections, its boxes and the usage tag, so what a bot or the author added since step 2, such as a ticket link, stays. Write each item into its section as [Description layout](./reference.md#description-layout) shows: changed UI as a table of before and after rows, new UI as a table of description and screenshot rows, each contract item as its curl and response, with its output beneath it, and each performance item as a table of its before and after numbers, with the command that measured them. Set the `Captured on` line to the head commit and, when there are befores, the base commit they ran from.
+
+End the description with the **usage tag**, on a line of its own, unless it has one already: `<!-- agent-skill pr-evidence -->`. GitHub does not show it, and a search for it shows who uses the skills.
 
 Tick each evidence box the description now proves. Tick an evidence box that does not apply with `n/a` and the reason after it, unless the template says what to do with one. A box that waits on the user, such as one for files they have to drop or for a recording on offer, stays unticked for the report.
 
@@ -86,7 +88,7 @@ Attach the new and re-captured files by the first route that works ([Attaching](
 
 With no PR yet, route 1 opens it with `gh pr create --base <base> --title <title>` and the same flags; routes 2 and 3 first open it with that command and `--body-file` alone, a placeholder in each slot, then upload to it. Once it opens, move the folder to its `pr-<n>` path.
 
-**Done when** the description holds every item, and every slot holds its uploaded file or its placeholder.
+**Done when** the description holds every item and the usage tag, and every slot holds its uploaded file or its placeholder.
 
 ## 6. Verify and report
 

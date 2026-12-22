@@ -46,6 +46,8 @@ On your own tickets it applies status moves, links, labels and release details, 
 
 Creating a ticket, editing a PR, changing an assignee, or changing a ticket assigned to someone else or to nobody waits for your go, unless your text already asked for it. Editing a PR includes one that merged without its key while no release holds it yet: its title and body get the key, and so do its release notes when the release tool lets them, through a commit override with release-please or the PR title for notes built from titles. That plan opens and closes with a ⏸️ line counting the items that wait for you, numbered so that `go` or `go, drop 3` answers them all, and until you answer, every later reply in the session starts with that line.
 
+Its comments, for QA and for a release, end with the line _Posted with the sync-jira agent skill._, so a Jira search shows who uses it, as [Who uses the skills](adoption.md) explains.
+
 ## Cost
 
 A run takes a while and uses a lot of tokens, since it reads every PR, issue and ticket in its scope to the last page and re-reads each ticket it changes. A full run on one repository, over 29 tickets and 40 merged PRs, took about 35 minutes and 92 model calls on Claude Opus 5.5, reading about 25 million input tokens, most of them from the prompt cache, and writing about 220 thousand. A narrower run reads less: name PRs, issues, Jira keys or a date, and keep the full run for a regular check-in, such as once a week or after a release.

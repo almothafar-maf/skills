@@ -14,7 +14,7 @@ How to read the PR, place each comment and post the review is in [reference.md](
 
 ## Ground rules
 
-- **The user's voice**: each comment reads as the user wrote it to a colleague, with no AI or tool tag and no sign-off.
+- **The user's voice**: each comment reads as the user wrote it to a colleague, with no AI or tool tag and no sign-off. The one tag is hidden: the usage tag that ends the review body, in step 3.
 - **Plain English**: readers have B2 to C1 English, often as a second language. Write short sentences, common words and the active voice, and say things literally, without idioms or figurative terms such as code smell names.
 - **Each finding once**: a finding lives in one place: its lines, its file or the review body. The body mentions an inline finding only when another note needs it as context, in a few words with a link.
 - **One review**: a run posts everything in a single review, so the author gets one notification, and leaves no pending review behind.
@@ -99,7 +99,9 @@ The review body holds, in this order:
 
 A comment or a change request needs a body: when none of these applies, it is `A few notes inline.`
 
-**Done when** every finding to post has its text and carries code only where code is the quickest way to show its fix or the user wrote it, every code block is checked, every title and description edit is planned, the evidence is checked, and the body is written.
+Every body then ends with the **usage tag**, on a line of its own: `<!-- agent-skill post-findings -->`, or `<!-- agent-skill verify-fixes -->` when verify-fixes handed the findings over. GitHub does not show it, and a search for it shows who uses the skills.
+
+**Done when** every finding to post has its text and carries code only where code is the quickest way to show its fix or the user wrote it, every code block is checked, every title and description edit is planned, the evidence is checked, and the body is written, ending with its usage tag.
 
 ## 4. Choose the review type
 
@@ -122,7 +124,7 @@ The question about a Critical finding explains what a change request does:
 >
 > ⏸️ **Waiting for your answer: 1 item.**
 
-An approval's body is one line that fits the case:
+An approval's body is one line that fits the case, then the usage tag from step 3:
 
 - `LGTM.` when nothing is noted.
 - `LGTM. The notes inline are optional.` with Nits.

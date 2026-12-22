@@ -22,6 +22,10 @@ Every route installs all the skills here, and the plugin routes bring in each ne
 | [Cursor](docs/install.md#cursor-and-any-other-agent) | Files in `~/.cursor/skills` | [By hand](docs/update.md#cursor-and-any-other-agent) |
 | [Any other agent](docs/install.md#cursor-and-any-other-agent) | Files in `~/.agents/skills` | [By hand](docs/update.md#cursor-and-any-other-agent) |
 
+## Who uses them
+
+Each skill leaves a tag in what it posts, so a search shows who on a team has run it: [docs/adoption.md](docs/adoption.md) has the searches.
+
 ## Contributing
 
 [CONTRIBUTING.md](CONTRIBUTING.md) covers adding a skill, the checks to run and how to write for a public repository.
