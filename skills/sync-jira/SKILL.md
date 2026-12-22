@@ -145,7 +145,7 @@ Anything the text after `/sync-jira` already approved is applied now, as step 6 
 3. <KEY>: add #<n>, a teammate's issue new in its milestone
 
 **Stopped work**
-4. <KEY>: PR #<n> closed without merging and no PR is open: move it back to <To Do status>
+4. <KEY>: its only PR, #<n>, closed without merging: move it back to <To Do status>
 5. <KEY>: PR #<a> merged, but PR #<b> closed without merging, so it stays in <in-progress status>. `go` leaves it there, `split 5` moves #<b>'s work to a new ticket, `rescope 5` puts it under `Out of scope` and moves <KEY> on with PR #<a>
 
 **Assignees**

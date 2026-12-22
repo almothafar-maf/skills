@@ -27,9 +27,9 @@ Choose each transition by its target status in `listJiraIssueTransitions`, and p
 
 ## Stopped work
 
-GitHub cannot say why a PR closed without merging: its work may be postponed, dropped, or about to restart in a new PR. So the plan asks before a stopped PR changes a ticket.
+GitHub cannot say why a PR closed without merging: its work may be postponed, dropped, or about to restart in a new PR. So the plan asks before a stopped PR changes a ticket in the To Do stage or its in-progress status. A ticket in its testing status, or in a status the config gives to others, stays, with no item, and the report names the PR.
 
-- **No PR left**: a ticket in its in-progress status whose every PR closed without merging goes on the plan to move back to the first status of the config's To Do stage that `listJiraIssueTransitions` offers. A ticket already in the To Do stage stays, with no item; one in its testing status, or in a status the config gives to others, stays, and the report names the PR.
+- **No PR left**: a ticket in its in-progress status whose every PR closed without merging goes on the plan to move back to the first status of the config's To Do stage that `listJiraIssueTransitions` offers. One already in the To Do stage stays, with no item.
 - **Beside merged PRs**: once none of the ticket's PRs is open, the stopped PR holds the ticket in its in-progress status, and the plan asks:
   - `go` leaves it there, and the next run asks again.
   - `split <n>` creates a ticket, as step 6 creates any, for the stopped PR, the open issues it closes that none of the ticket's other PRs closes or names, and the acceptance criteria only that work meets. Its description says `Split from <KEY>`, with the original's key, and it starts in the To Do stage; the original then moves them under its `Out of scope`, linked to the new ticket.
