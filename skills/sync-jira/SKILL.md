@@ -16,7 +16,7 @@ The Atlassian and GitHub mechanics are in [reference.md](./reference.md), the co
 ## 0. Load the repository's setup
 
 1. Look for the repository's own `sync-jira` skill: a committed `SKILL.md` in `.claude/skills/sync-jira/`, `.github/skills/sync-jira/` or `.agents/skills/sync-jira/` (`git ls-files '*skills/sync-jira/SKILL.md'`) with no `config.md` beside it, since every copy of this skill has one. When there is one, read it and follow it from its first step, resolving its links from its own folder, such as `.claude/skills/sync-jira/reference.md`, never from this skill's: it carries the repository's own rules, and this skill stops here.
-2. Read the config: `docs/agents/jira.md` in the repository, or else `~/.config/sync-jira/<owner>-<repo>.md` for a repository that keeps it out of git. Its Rules add to the steps below and win where they differ.
+2. Read the config: `docs/agents/jira.md` in the repository, or else `~/.config/sync-jira/<owner>-<repo>.md` for a repository that keeps it out of git. Its Rules add to this skill's steps, [reference.md](./reference.md) and [templates.md](./templates.md), and win where they differ; the Ground rules and the text after `/sync-jira` win over them, so whatever **Confirm first** lists still waits for the user, however a Rule words it.
 3. With no config, or when the text says `set up`, draft one as [config.md](./config.md) describes and show it. Save it where the user chooses once they confirm.
 
 **Done when** the repository's own skill has taken over, or a config is loaded.
@@ -44,8 +44,11 @@ gh pr list --author @me --state open --limit 200 --json "$fields"
 gh pr list --author @me --state merged --search "merged:>=$since" --limit 200 --json "$fields"
 gh issue list --assignee @me --state open --limit 200 --json number,title,url,labels,milestone,assignees
 gh issue list --author @me --state open --limit 200 --json number,title,url,labels,milestone,assignees
-gh issue list --state closed --search "no:assignee closed:>=$since" --limit 200 --json number,title,closedByPullRequestsReferences
+mine=$(gh pr list --author @me --state merged --search "merged:>=$since" --limit 200 --json number --jq '[.[].number]')
+gh issue list --state closed --search "no:assignee closed:>=$since" --limit 200 --json number,title,closedByPullRequestsReferences --jq "{listed: length, closedByMine: [.[] | {number, title, closedBy: [.closedByPullRequestsReferences[].number | select(IN(${mine}[]))]} | select(.closedBy != [])]}"
 ```
+
+The last command keeps the unassigned issues that the user's merged PRs closed. They feed only step 2's assignee audit, not the work to classify, and its limit applies to `listed`.
 
 With high-level tracking, also list every issue of each milestone those issues belong to, passing the milestone's number from each issue's `milestone.number`, since a title must match exactly and a near-miss returns no issues rather than an error: `gh issue list --milestone <number> --state all --limit 500 --json number,title,state,stateReason,author,assignees,labels,parent,closedByPullRequestsReferences`. Skip a catch-all milestone, such as a quarterly review or a dependencies bucket: its issues are loose issues.
 
@@ -82,7 +85,7 @@ With **high-level** tracking, group what is left: a milestone, or a PRD and its 
 
 The config can change which classes get a ticket. Then audit the keys, when the config puts keys on PRs: every PR tied to a ticket that is open, or merged and still editable as [Merged PRs](./reference.md#merged-prs) says, goes on the **PR edits** list for step 5 when its title scope holds none of its tickets' keys, or its body's Jira line misses any of them. A merged one also goes on it when the line its release note comes from, or its line in the open release PR, names none of its keys, even with its title fixed, as [Merged PRs](./reference.md#merged-prs) shows. A title holds one key, so a PR tied to two tickets passes with either key in its title and both on its Jira line.
 
-Then audit the assignees. Whoever does a ticket's work, the author of its PRs or, before the first PR, the assignee of its issues, should be its Jira assignee and the GitHub assignee of its issues; a high-level ticket stays the user's while teammates hold some of its issues. By default only a mismatch that involves the user counts: the user's PR under a ticket that is unassigned or assigned to someone else, an issue under the user's ticket that is unassigned or assigned to someone else on GitHub, unless the user approved it as a teammate's part, or an issue assigned to the user under someone else's ticket. A closed issue with nobody assigned counts too, ticketed or not, when step 1's closed-issue listing shows one of the user's PRs closed it, since the assignee is how GitHub records who did the work; any other closed issue is left out, since nobody works on it any more. Each goes on the **Assignees** list for step 5, with the fix [Assignees](./reference.md#assignees) gives. Other people's mismatches count only when the text asks.
+Then audit the assignees. Whoever does a ticket's work, the author of its PRs or, before the first PR, the assignee of its issues, should be its Jira assignee and the GitHub assignee of its issues; a high-level ticket stays the user's while teammates hold some of its issues. By default only a mismatch that involves the user counts: the user's PR under a ticket that is unassigned or assigned to someone else, an issue under the user's ticket that is unassigned or assigned to someone else on GitHub, unless the user approved it as a teammate's part, or an issue assigned to the user under someone else's ticket. A closed issue with nobody assigned counts too, ticketed or not, when step 1's closed-issue listing shows one of the user's merged PRs closed it, since the assignee is how GitHub records who did the work; any other closed issue is left out, since nobody works on it any more. Each goes on the **Assignees** list for step 5, with the fix [Assignees](./reference.md#assignees) gives, and the closed issues of one PR go on it as one item. Other people's mismatches count only when the text asks.
 
 **Done when** every untracked item is matched, classed or grouped, every open or editable merged PR missing a key is on the PR edits list, and every assignee mismatch in scope is on the Assignees list.
 
@@ -119,7 +122,7 @@ A ticket assigned to someone else or to nobody gets none of these changes here: 
 Anything the text after `/sync-jira` already approved is applied now, as step 6 describes, and listed under **Already applied**. Draft each new ticket by [templates.md](./templates.md), with the config's prefix, issue type, epic and labels. For each ticket in scope assigned to someone else or to nobody, list the changes step 4 would make to it. Show the plan in this shape, then end the turn. Number every item that needs the user's answer from 1, across all its sections, so one reply such as `go` or `go, drop 3` settles them all. The decisions come first and what is already applied after them, and the waiting line opens and closes the plan, so the request is the first and the last thing in the reply:
 
 ```markdown
-> ⏸️ **Waiting for your answer: 6 items.** Reply `go` to apply them all, or name the numbers to change or drop, such as `go, drop 3`.
+> ⏸️ **Waiting for your answer: 7 items.** Reply `go` to apply them all, or name the numbers to change or drop, such as `go, drop 3`.
 
 **New tickets**
 1. `[<Prefix>] <Area>: <outcome>`: Story, epic <KEY>, labels <labels>, starts in <status>. From #<issue> and PR #<pr>. <one-line summary>
@@ -133,9 +136,10 @@ Anything the text after `/sync-jira` already approved is applied now, as step 6 
 **Assignees**
 4. <KEY>: assigned to <name>, but its work is your PR #<n>: assign it to you
 5. #<n>: unassigned on GitHub, under your <KEY>: assign it to you
+6. #<a>, #<b>, #<c>: closed by your PR #<n>, nobody assigned: assign them to you
 
 **Tickets not assigned to you**
-6. <KEY>, assigned to <name>: → <testing status>, since PR #<n> is on dev; add PR #<n> to its GitHub line
+7. <KEY>, assigned to <name>: → <testing status>, since PR #<n> is on dev; add PR #<n> to its GitHub line
 
 ---
 
@@ -145,7 +149,7 @@ Anything the text after `/sync-jira` already approved is applied now, as step 6 
 **Skipped**
 - #<n> `chore(deps): …`, maintenance
 
-> ⏸️ **Waiting for your answer on items 1 to 6.** Reply `go`, or name the numbers to change or drop.
+> ⏸️ **Waiting for your answer on items 1 to 7.** Reply `go`, or name the numbers to change or drop.
 ```
 
 When the plan has no new tickets, PR edits, scope changes, assignee changes or changes to tickets not assigned to the user, go straight to step 7.

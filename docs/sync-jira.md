@@ -38,7 +38,7 @@ It needs the Atlassian MCP server connected in your agent at `https://mcp.atlass
 
 ## First run
 
-The first run in a repository drafts its Jira config, `docs/agents/jira.md`, from the repository and the Jira project, and saves it once you confirm; [config.md](../skills/sync-jira/config.md) lists what it holds. Its optional Rules line holds what only that repository does, such as an extra line its tickets carry, and wins over the skill's steps. A repository with its own `sync-jira` skill keeps using that one.
+The first run in a repository drafts its Jira config, `docs/agents/jira.md`, from the repository and the Jira project, and saves it once you confirm; [config.md](../skills/sync-jira/config.md) lists what it holds. Its optional Rules hold what only that repository does, such as an extra line its tickets carry, and win over the skill's defaults. Your text after `/sync-jira` wins over them, and a Rule never stands in for your go. A repository with its own `sync-jira` skill keeps using that one.
 
 ## What it changes
 
