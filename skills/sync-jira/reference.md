@@ -25,6 +25,18 @@ Every call takes the config's cloudId. Ask searches for only the fields you need
 
 Choose each transition by its target status in `listJiraIssueTransitions`, and pass its id to `transitionJiraIssue` as `transitionId`; the config's ids are hints that can change. Spikes and Bugs often run their own workflow, with other ids for the same statuses, and each status of the To Do stage can reach the in-progress status through its own transition.
 
+## Stopped work
+
+GitHub cannot say why a PR closed without merging: its work may be postponed, dropped, or about to restart in a new PR. So the plan asks before a stopped PR changes a ticket in the To Do stage or its in-progress status. A ticket in its testing status, or in a status the config gives to others, stays, with no item, and the report names the PR.
+
+- **No PR left**: a ticket in its in-progress status whose every PR closed without merging goes on the plan to move back to the first status of the config's To Do stage that `listJiraIssueTransitions` offers. One already in the To Do stage stays, with no item.
+- **Beside merged PRs**: once none of the ticket's PRs is open, the stopped PR holds the ticket in its in-progress status, and the plan asks:
+  - `go` leaves it there, and the next run asks again.
+  - `split <n>` creates a ticket, as step 6 creates any, for the stopped PR, the open issues it closes that none of the ticket's other PRs closes or names, and the acceptance criteria only that work meets. Its description says `Split from <KEY>`, with the original's key, and lists the other issues the stopped PR closes under its own `Out of scope`, since they stay with the original. It starts in the To Do stage, and the original then moves the PR, issues and criteria it gave away under its `Out of scope`, linked to the new ticket.
+  - `rescope <n>` moves the same PR, issues and acceptance criteria under the original's `Out of scope`.
+
+  Before asking, search the project for `description ~ "\"Split from <KEY>\""`: a ticket it finds that links the stopped PR means an earlier split stopped before updating the original, so the item proposes finishing that update instead, and `go` applies it. A ticket whose template has no `Out of scope` line gets one before its GitHub line. Moving the stopped work under `Out of scope` also takes its steps out of the original's `How to check`, keeping those for the work left. The original's other PRs then decide its status: give it step 4's changes, which the item names on a ticket assigned to someone else or to nobody, so the answer approves them too. A later run finds the work under `Out of scope` and asks no more.
+
 ## Links
 
 `createJiraIssueLink` reads as "`inwardIssue` <outward verb> `outwardIssue`": `linkType` `Blocks` with `inwardIssue` A and `outwardIssue` B records "A blocks B". Check the result once on the ticket: the direction is easy to invert.
@@ -41,7 +53,7 @@ The user's accounts come from `gh api user --jq .login` and `atlassianUserInfo`.
 | Mismatch | Fix to propose |
 | --- | --- |
 | The user's PR under a ticket that is unassigned or assigned to someone else | Assign the ticket to the user when the PR is its work; when the PR is only the user's part, a ticket of their own, as the [overlap rules](#overlap-with-a-teammates-ticket) say |
-| An issue under the user's ticket, unassigned on GitHub | Assign the issue to the user |
+| An issue under the user's ticket, or one the user's merged PR closed, unassigned on GitHub | Assign the issue to the user |
 | An issue under the user's ticket, assigned to someone else on GitHub | Ask which holds: the ticket goes to that person, the issue leaves the ticket, or, with high-level tracking, it stays as the teammate's part |
 | An issue assigned to the user, under someone else's ticket | Assign the ticket to the user, or give the user a ticket of their own for their part |
 
