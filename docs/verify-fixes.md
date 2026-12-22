@@ -36,7 +36,7 @@ It resolves only the threads you started, since whoever started a thread decides
 
 It also reads the new changes for regressions, checks the description for screenshots, JSON samples and benchmarks when those changes touch the UI or an API contract, or claim to make code faster or lighter, as post-findings does, and checks merge conflicts and required checks once, without waiting for those still running. Other threads are listed for you, not judged.
 
-When every thread is fixed, agreed or accepted, the new findings are at most 3 Nits, and nothing blocks the merge, it approves with a short line such as `LGTM, all resolved.` If you have draft comments on the PR, it asks about them first, as post-findings does. Otherwise it lists what is left and waits: reply `post`, or name the numbers to skip or relabel. Its reviews go out through [post-findings](post-findings.md), under the same rules.
+When every thread is fixed, agreed or accepted, the new findings are at most 3 Nits, and nothing blocks the merge, it approves with a short line such as `LGTM, all resolved.` If you have draft comments on the PR, it asks about them first, as post-findings does. Otherwise it lists what is left and waits: reply `post`, or name the numbers to skip or relabel. Its reviews go out through [post-findings](post-findings.md), under the same rules, with the hidden tag `<!-- agent-skill verify-fixes -->` in place of post-findings' own, as [Who uses the skills](adoption.md) explains.
 
 ## Cost
 

@@ -113,7 +113,7 @@ One Story per body of business work, for readers who cannot open GitHub: two to 
 
 ## QA comment
 
-A ticket that reaches testing with a `How to check` gets one comment telling QA how to test it, unless it already carries one. It grows the `How to check` into steps a tester can follow alone, in plain English for a reader whose first language is not English: short sentences, everyday words, one action per step, and each screen label in bold as the app shows it. Take the test data from dev and check every expected value there before posting; name any value that can change, such as stock or a price.
+A ticket that reaches testing with a `How to check` gets one comment telling QA how to test it, unless it already carries one. It grows the `How to check` into steps a tester can follow alone, in plain English for a reader whose first language is not English: short sentences, everyday words, one action per step, and each screen label in bold as the app shows it. Take the test data from dev and check every expected value there before posting; name any value that can change, such as stock or a price. It ends with the **usage line**, which a Jira search finds to show who uses the skill.
 
 ```markdown
 **How to test this ticket**
@@ -128,4 +128,6 @@ A ticket that reaches testing with a `How to check` gets one comment telling QA 
 | <value> | <what the tester sees> |
 
 **Not part of this ticket:** <what a tester might look for here>, tested in <key>.
+
+_Posted with the sync-jira agent skill._
 ```

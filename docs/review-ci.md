@@ -26,7 +26,7 @@ It needs `gh` signed in with read access to the repository's Actions, Node 18 or
 
 It maps the pipelines that run on pull requests and the checks a merge requires, measures the runs from the GitHub API, and checks them against a list of known waste, from commits checked twice and checks cancelled into false failures to jobs run on changes they cannot affect and quick jobs queued behind builds. It then proposes fixes ranked by measured gain, each with its owner: the repository, or the platform team that runs the runners.
 
-Nothing is committed, pushed or opened until you answer that plan; each approved fix gets its own PR, and `/review-ci re-measure` a week later reports what each one bought.
+Nothing is committed, pushed or opened until you answer that plan; each approved fix gets its own PR, and `/review-ci re-measure` a week later reports what each one bought. Each PR's description ends with a tag GitHub does not show, `<!-- agent-skill review-ci -->`, so a search shows who uses the skill, as [Who uses the skills](adoption.md) explains.
 
 Its scripts fetch the run history, compute the metrics, and size a runner pool by replaying the jobs it ran; [reference.md](../skills/review-ci/reference.md) defines each metric and pattern.
 

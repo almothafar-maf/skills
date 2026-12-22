@@ -286,4 +286,5 @@ A remote session, such as a Codespace, SSH or a cloud agent, opens the folder wh
 - An upload outside its slot moves into it: an image by its alt text, which names its file. A video carries no name, so ask the user which slot one outside its row fills. A placeholder beside its upload is deleted.
 - Labels, numbers, alt texts and file names agree, and the folder holds one file per slot.
 - Every evidence box is ticked, ticked as `n/a`, or on the user's list.
+- The usage tag, `<!-- agent-skill pr-evidence -->`, is there once.
 - The description renders as meant: `gh api markdown -f mode=gfm -f context=<owner>/<repo> -F text=@<folder>/.body.md` returns a `<table role="table">` for each table, and an `<img …>` or `<video …>` for each uploaded slot.

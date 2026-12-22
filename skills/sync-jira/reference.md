@@ -110,7 +110,7 @@ A ticket has a release only once its work is complete: every PR that counts has 
 In Jira:
 
 - **Fix version**: when the project has a version for the ticket's release, named as the config says, the ticket carries it, pending or released, and no other version of this component: replace one left from an earlier pending version, and keep the ticket's other versions, as [Editing a ticket](#editing-a-ticket) says. When none matches, the report says so once per release; versions usually need a project admin.
-- **Release comment**: once the ticket's work has reached production, add one comment, unless the ticket already carries it: `Released to production in <Component> <version> (<release name>) on <d Mon yyyy>: <release URL>`, naming the release that took it there.
+- **Release comment**: once the ticket's work has reached production, add one comment, unless the ticket already carries it: `Released to production in <Component> <version> (<release name>) on <d Mon yyyy>: <release URL>`, naming the release that took it there, then a blank line and the [usage line](./templates.md#qa-comment) as a paragraph of its own: `_Posted with the sync-jira agent skill._`
 
 ## Keys on PRs
 

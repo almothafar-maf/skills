@@ -39,6 +39,8 @@ The review is a comment, except:
 
 On your own PR it is a self review: always a comment, opening with `Self review.`, and nothing is posted when there is nothing to note. Everything goes in one review, so the author gets one notification. The editor comments it posted or skipped are marked resolved, and its reply lists what it skipped, relabelled or set aside, such as a finding whose code has changed since the review.
 
+The review body ends with a tag GitHub does not show, `<!-- agent-skill post-findings -->`, so a search shows who uses the skill, as [Who uses the skills](adoption.md) explains.
+
 ## Cost
 
 About one GitHub API call per finding, plus a few to read the PR and submit the review. A compile check of a long code suggestion, when the agent runs one, uses a subagent on a small model.
