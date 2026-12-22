@@ -91,7 +91,7 @@ Then audit the assignees. Whoever does a ticket's work, the author of its PRs or
 
 ## 3. Work out each ticket's status
 
-Read the evidence on GitHub: each PR's state and its [merge into `main`](./reference.md#merges-into-main), the state and `stateReason` of each of the ticket's issues, and whether each merge is on dev by the config's rule ([On dev](./reference.md#on-dev)). A [hotfix](./reference.md#hotfixes), a PR based on a release branch, never reaches `main` itself: it is on dev once its counterpart into `main` is. A PR closed without merging stops counting once another PR covers its work; while nothing does, the ticket stays where it is and the report names that PR. An issue with sub-issues, such as a PRD, is the umbrella over them: judge it by the issues whose `parent` it is, whatever its labels. An issue closed as not planned leaves the ticket's list; say so in the report.
+Read the evidence on GitHub: each PR's state and its [merge into `main`](./reference.md#merges-into-main), the state and `stateReason` of each of the ticket's issues, and whether each merge is on dev by the config's rule ([On dev](./reference.md#on-dev)). A [hotfix](./reference.md#hotfixes), a PR based on a release branch, never reaches `main` itself: it is on dev once its counterpart into `main` is. A PR closed without merging stops counting once other PRs cover its work, as merged PRs that close the same issues do; while nothing does, the ticket stays where it is and the report names that PR. An issue with sub-issues, such as a PRD, is the umbrella over them: judge it by the issues whose `parent` it is, whatever its labels. An issue closed as not planned leaves the ticket's list; say so in the report.
 
 | Evidence | Status |
 | --- | --- |
