@@ -798,9 +798,15 @@ if (opt.only.has('local')) {
         + `folder; ${v.why}`, hint, pr: prOf(v), date: b.date, owner: 'you', mine: true, actions: [] });
       continue;
     }
-    if (tree && !tree.prunable) continue;
-    // Its missing worktree's record must stay, and git keeps a branch a worktree holds; the worktrees list shows it.
-    if (tree && recordHasModules(common, tree.rawPath)) continue;
+    // Git deletes no branch a worktree holds, so the worktrees part covers it; a scan that leaves worktrees out keeps it
+    // and says so. A missing worktree's record stays when its git folder holds submodules.
+    if (tree && (!tree.prunable || recordHasModules(common, tree.rawPath))) {
+      if (!opt.only.has('worktrees')) {
+        add({ tier: 'K', code: 'worktree', kind: 'local', label: b.name, where: ['local'], why: `in the worktree `
+          + `${tree.rawPath}; ${v.why}`, pr: prOf(v), date: b.date, owner: 'you', mine: true, actions: [] });
+      }
+      continue;
+    }
     const where = ['local'];
     const actions = [];
     if (tree) actions.push({ type: 'worktree-prune', paths: [tree.rawPath], heads: { [tree.rawPath]: tree.sha } });
@@ -1022,7 +1028,8 @@ function table(list, limit) {
 const KEPT_TEXT = { gate: ['long-lived or protected'], open: ['with an open PR', 'with open PRs'],
   base: ['base of an open PR', 'bases of open PRs'], recent: [`newer than ${opt.days} days`],
   'closed-recent': [`PR closed in the last ${opt.grace} days`, `PRs closed in the last ${opt.grace} days`],
-  current: ['checked out in the main folder'], here: ['where you are working'], locked: ['locked worktree', 'locked worktrees'],
+  current: ['checked out in the main folder'], here: ['where you are working'], worktree: ['in a worktree', 'in worktrees'],
+  locked: ['locked worktree', 'locked worktrees'],
   submodules: ['worktree with submodules', 'worktrees with submodules'],
   'too-big': ['worktree too big to check', 'worktrees too big to check'],
   'recent-stash': [`stash newer than ${opt.days} days`, `stashes newer than ${opt.days} days`],
@@ -1083,6 +1090,9 @@ if (A.length) chat.push(`**✅ A · safe to delete**: their code is in the defau
 if (B.length) chat.push('**⚠️ B · check first**', '', ...table(B, 20), '');
 if (C.length) chat.push(`**❓ C · your call**${C.length > 10 ? `: ${cGroups(C)}` : ''}`, '', ...table(C, 20), '');
 chat.push(keptLine(), '');
+if (kept.some((i) => i.code === 'worktree')) {
+  chat.push('`/prune-branches worktrees` checks the branches in worktrees with their worktrees.', '');
+}
 for (const item of kept.filter((i) => i.hint)) chat.push(item.hint, '');
 for (const r of remotes.filter((remote) => remote.github && remote.autoDelete === false && !remote.admin)) {
   chat.push(`Auto-delete of merged branches is off for \`${r.full}\`; a repository admin can turn it on in Settings → General.`, '');

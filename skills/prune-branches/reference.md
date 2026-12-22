@@ -14,6 +14,7 @@ The scan compares every branch with each remote's default branch as fetched now,
   - recent work: branches with a PR active in the last `--days` days, bases of open PRs, branches newer than `--days`, PRs closed in the last `--grace` days, and branches committed to since their PR closed;
   - what the scan cannot judge or change: branches on a remote you cannot push to, or that pushes somewhere other than where it fetches from; while a remote's PRs cannot be read, its branches, except local ones whose code is in its default branch; branches tracking a remote left out with `--remote`; and anything it could not compare;
   - worktrees whose loss it cannot check: those with submodules checked out or with ignored folders too big to check file by file, and records of gone worktrees whose git folder holds their submodules' repositories. The chat gives the command to remove each yourself.
+  - when `--only` leaves worktrees out, branches in worktrees whose folders are still there: git deletes no branch a worktree holds, so the chat points to `/prune-branches worktrees`, which checks them with their worktrees.
 - **Hidden**: without `--everyone`, teammates' unmerged branches and their stale PRs. The summary counts them, and the plan leaves them out.
 
 ## Long-lived branches

@@ -20,6 +20,7 @@ Text typed after `/prune-branches` steers the scan through these options of `sca
 | `closed PRs kept 3 days` | `--grace 3` |
 | `keep <pattern>` | `--keep <pattern>`, once for each pattern |
 | `local`, `remote`, `worktrees`, `stashes` | `--only` with those parts |
+| `no worktrees`, `no stashes` and the like | `--only` with the other parts |
 | a remote's name | `--remote <name>` |
 
 Without text, the scan syncs first and covers every remote, the user's branches and anyone's merged ones; stale means a last commit 30 days ago or 200 commits behind the default branch, and a branch whose PR closed without merge waits 7 days.

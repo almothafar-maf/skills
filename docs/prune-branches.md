@@ -67,6 +67,7 @@ Run `/prune-branches` in a repository, alone or followed by text that steers it:
 - `closed PRs kept 3 days`: how long a branch waits after its pull request closed without merge, by default a week.
 - `keep <pattern>`: branches to leave alone this time, such as `keep demo/*`.
 - `local`, `remote`, `worktrees` or `stashes`: check only those.
+- `no worktrees` or `no stashes`: check everything else. Branches in worktrees then stay, and `/prune-branches worktrees` checks them with their worktrees.
 - A remote's name: check only that remote.
 
 It needs git 2.38 or later, Node 18 or later, and `gh` signed in for GitHub remotes. Other remotes get git-only checks, without pull requests.
