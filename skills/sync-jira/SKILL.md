@@ -16,7 +16,7 @@ The Atlassian and GitHub mechanics are in [reference.md](./reference.md), the co
 ## 0. Load the repository's setup
 
 1. Look for the repository's own `sync-jira` skill: a committed `SKILL.md` in `.claude/skills/sync-jira/`, `.github/skills/sync-jira/` or `.agents/skills/sync-jira/` (`git ls-files '*skills/sync-jira/SKILL.md'`) with no `config.md` beside it, since every copy of this skill has one. When there is one, read it and follow it from its first step, resolving its links from its own folder, such as `.claude/skills/sync-jira/reference.md`, never from this skill's: it carries the repository's own rules, and this skill stops here.
-2. Read the config: `docs/agents/jira.md` in the repository, or else `~/.config/sync-jira/<owner>-<repo>.md` for a repository that keeps it out of git.
+2. Read the config: `docs/agents/jira.md` in the repository, or else `~/.config/sync-jira/<owner>-<repo>.md` for a repository that keeps it out of git. Its Rules add to the steps below and win where they differ.
 3. With no config, or when the text says `set up`, draft one as [config.md](./config.md) describes and show it. Save it where the user chooses once they confirm.
 
 **Done when** the repository's own skill has taken over, or a config is loaded.
@@ -44,6 +44,7 @@ gh pr list --author @me --state open --limit 200 --json "$fields"
 gh pr list --author @me --state merged --search "merged:>=$since" --limit 200 --json "$fields"
 gh issue list --assignee @me --state open --limit 200 --json number,title,url,labels,milestone,assignees
 gh issue list --author @me --state open --limit 200 --json number,title,url,labels,milestone,assignees
+gh issue list --state closed --search "no:assignee closed:>=$since" --limit 200 --json number,title,closedByPullRequestsReferences
 ```
 
 With high-level tracking, also list every issue of each milestone those issues belong to, passing the milestone's number from each issue's `milestone.number`, since a title must match exactly and a near-miss returns no issues rather than an error: `gh issue list --milestone <number> --state all --limit 500 --json number,title,state,stateReason,author,assignees,labels,parent,closedByPullRequestsReferences`. Skip a catch-all milestone, such as a quarterly review or a dependencies bucket: its issues are loose issues.
@@ -75,11 +76,13 @@ With **per-change** tracking, classify what is left:
 - **Technical**: invisible to users and still worth tracking, such as a refactor, hardening, security, performance or a spike. Propose a ticket and let the user decline it.
 - **Maintenance**: docs, dependency bumps, CI tweaks, release PRs. It needs no ticket; list it as skipped.
 
-With **high-level** tracking, group what is left: a milestone, or a PRD and its slices, becomes one ticket when its outcome is business-visible, and loose business issues group by theme. Technical issues stay on GitHub; list them as skipped. A ticket keeps its scope: a new issue of the user's in its milestone or theme joins it in step 4, and a teammate's goes on the plan as a scope change.
+A PR title's type is a hint, never the answer: a `fix` can be maintenance, and a `chore` can change what users see.
+
+With **high-level** tracking, group what is left: a milestone, or a PRD and its slices, becomes one ticket when its outcome is business-visible, and loose business issues group by theme. Technical issues stay on GitHub; list them as skipped, while a technical ticket that already exists keeps syncing. A ticket keeps its scope: a new issue of the user's in its milestone or theme joins it in step 4, and a teammate's goes on the plan as a scope change.
 
 The config can change which classes get a ticket. Then audit the keys, when the config puts keys on PRs: every PR tied to a ticket that is open, or merged and still editable as [Merged PRs](./reference.md#merged-prs) says, goes on the **PR edits** list for step 5 when its title scope holds none of its tickets' keys, or its body's Jira line misses any of them. A merged one also goes on it when the line its release note comes from, or its line in the open release PR, names none of its keys, even with its title fixed, as [Merged PRs](./reference.md#merged-prs) shows. A title holds one key, so a PR tied to two tickets passes with either key in its title and both on its Jira line.
 
-Then audit the assignees. Whoever does a ticket's work, the author of its PRs or, before the first PR, the assignee of its issues, should be its Jira assignee and the GitHub assignee of its issues; a high-level ticket stays the user's while teammates hold some of its issues. By default only a mismatch that involves the user counts: the user's PR under a ticket that is unassigned or assigned to someone else, an issue under the user's ticket that is unassigned or assigned to someone else on GitHub, unless the user approved it as a teammate's part, or an issue assigned to the user under someone else's ticket. Closed issues are left out, since nobody works on them any more. Each goes on the **Assignees** list for step 5, with the fix [Assignees](./reference.md#assignees) gives. Other people's mismatches count only when the text asks.
+Then audit the assignees. Whoever does a ticket's work, the author of its PRs or, before the first PR, the assignee of its issues, should be its Jira assignee and the GitHub assignee of its issues; a high-level ticket stays the user's while teammates hold some of its issues. By default only a mismatch that involves the user counts: the user's PR under a ticket that is unassigned or assigned to someone else, an issue under the user's ticket that is unassigned or assigned to someone else on GitHub, unless the user approved it as a teammate's part, or an issue assigned to the user under someone else's ticket. A closed issue with nobody assigned counts too, ticketed or not, when step 1's closed-issue listing shows one of the user's PRs closed it, since the assignee is how GitHub records who did the work; any other closed issue is left out, since nobody works on it any more. Each goes on the **Assignees** list for step 5, with the fix [Assignees](./reference.md#assignees) gives. Other people's mismatches count only when the text asks.
 
 **Done when** every untracked item is matched, classed or grouped, every open or editable merged PR missing a key is on the PR edits list, and every assignee mismatch in scope is on the Assignees list.
 

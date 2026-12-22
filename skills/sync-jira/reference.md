@@ -41,7 +41,7 @@ The user's accounts come from `gh api user --jq .login` and `atlassianUserInfo`.
 | Mismatch | Fix to propose |
 | --- | --- |
 | The user's PR under a ticket that is unassigned or assigned to someone else | Assign the ticket to the user when the PR is its work; when the PR is only the user's part, a ticket of their own, as the [overlap rules](#overlap-with-a-teammates-ticket) say |
-| An issue under the user's ticket, unassigned on GitHub | Assign the issue to the user |
+| An issue under the user's ticket, or one the user's PR closed, unassigned on GitHub | Assign the issue to the user |
 | An issue under the user's ticket, assigned to someone else on GitHub | Ask which holds: the ticket goes to that person, the issue leaves the ticket, or, with high-level tracking, it stays as the teammate's part |
 | An issue assigned to the user, under someone else's ticket | Assign the ticket to the user, or give the user a ticket of their own for their part |
 

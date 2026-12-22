@@ -35,4 +35,5 @@ Read by the `sync-jira` skill.
 - **Reporter**: business tickets should be reported by <name>; the tools cannot set it
 - **Assignee**: new tickets go to the user running the sync
 - **People** (optional): `<GitHub login>` = `<Jira account id>`, for anyone `lookupJiraAccountId` cannot find by the name on their GitHub profile
+- **Rules** (optional): <this repository's own rules, one per line, such as a ticket line its template adds or an extra assignee case>
 ```
