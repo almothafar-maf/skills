@@ -24,7 +24,7 @@ Every route installs all the skills here, and the plugin routes bring in each ne
 
 ## Who uses them
 
-Each skill leaves a tag in what it posts, so a search shows who on a team has run it: [docs/adoption.md](docs/adoption.md) has the searches.
+Each skill that posts to GitHub or Jira leaves a tag in what it posts, so a search shows who on a team has run it: [docs/adoption.md](docs/adoption.md) has the searches.
 
 ## Contributing
 

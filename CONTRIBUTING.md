@@ -5,7 +5,7 @@
 1. Put it in `skills/<name>/SKILL.md`, with a frontmatter `name` that matches the folder. Everything in that folder is installed with the skill, so it holds only what the agent reads: `SKILL.md`, its reference files and its scripts.
 2. Write its page for people in `docs/<name>.md`. Open it with what the skill does, in two or three plain sentences, then an `## Example` of one run: the situation, what you type, what you get back, and what happens next. Then cover how to run it, what it needs, what it changes, and what a run costs.
 3. Add a row for it to the skills table in the [README](README.md), linking that page.
-4. When it posts to GitHub or Jira, end what it posts with its usage tag, and add the tag to [docs/adoption.md](docs/adoption.md).
+4. When it posts to GitHub or Jira, end what it posts with its usage tag, and add the tag to the table in [docs/adoption.md](docs/adoption.md) and to the script there that counts it, such as the GitHub script's skill list.
 
 Users get it with the next [release](#releases).
 
