@@ -79,7 +79,7 @@ A comment opens with its label, then gives one to three short sentences: what is
 
 When the reason is a written rule, point to it: a [permalink](./reference.md#placement) to its line in the repository's standard, such as `CONTRIBUTING.md`, or a link to the issue, with the requirement quoted in a few words.
 
-A comment carries code when code is the quickest way to show its fix: a few lines the author can take as they are, such as a changed condition or a missing null check. Every other fix stays in words, such as a test to add, a question, a design choice, or a change that spans many places. Code takes one of two forms:
+A comment carries code when code is the quickest way to show its fix: a self-contained change the author can take as it is, such as a changed condition or a missing null check. Every other finding stays in words, such as a test to add, a question, a design choice, or a change that spans many places. Code the user wrote, in a draft or a reply, stays. Code takes one of two forms:
 
 - A `suggestion` block when it replaces exactly the lines the comment covers: whole lines, in the file's indentation, with no language tag. The author can commit it with one click.
 - A fenced block tagged with its language, such as `java`, `ts`, `sql` or `yaml`, for any other code: code for other lines or files, or code on a file comment or in the body.
@@ -99,7 +99,7 @@ The review body holds, in this order:
 
 A comment or a change request needs a body: when none of these applies, it is `A few notes inline.`
 
-**Done when** every finding to post has its text and carries code only where code shows its fix best, every code block is checked, every title and description edit is planned, the evidence is checked, and the body is written.
+**Done when** every finding to post has its text and carries code only where code is the quickest way to show its fix or the user wrote it, every code block is checked, every title and description edit is planned, the evidence is checked, and the body is written.
 
 ## 4. Choose the review type
 
