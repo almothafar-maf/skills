@@ -45,7 +45,7 @@ Search with this JQL, adding `project = <KEY> AND` before it for one project:
 comment ~ "\"sync-jira agent skill\"" ORDER BY updated DESC
 ```
 
-Each issue it returns has a comment that ends with the line, and that comment's author ran the skill. JQL cannot show who wrote a comment, so to count by person, run this with your Atlassian email in `JIRA_EMAIL` and an [API token](https://id.atlassian.com/manage-profile/security/api-tokens) in `JIRA_API_TOKEN`. It lists each tagged comment posted on or after `<since>`: the skill, who posted it, the date and the ticket, then counts them by person, and stops with an error and no count when a call fails.
+Each issue it returns has a comment with the phrase, usually the line a run posted. JQL cannot show who wrote a comment, or tell the line from a comment that only quotes it, so to count by person, run this with your Atlassian email in `JIRA_EMAIL` and an [API token](https://id.atlassian.com/manage-profile/security/api-tokens) in `JIRA_API_TOKEN`. It lists each tagged comment posted on or after `<since>`: the skill, who posted it, the date and the ticket, then counts them by person, and stops with an error and no count when a call fails.
 
 ```bash
 site=https://<site>.atlassian.net since=<yyyy-mm-dd>
@@ -61,12 +61,24 @@ site=https://<site>.atlassian.net since=<yyyy-mm-dd>
     [ -n "$next" ] || break
   done |
   while read -r key; do
-    curl -sSf -u "$JIRA_EMAIL:$JIRA_API_TOKEN" "$site/rest/api/3/issue/$key/comment?maxResults=100" < /dev/null |
-      jq -r --arg key "$key" '.comments[] | select(.body | tostring | contains("Posted with the sync-jira agent skill")) | ["sync-jira", .author.displayName, .created[:10], $key] | @tsv'
+    start=0
+    while [ -n "$start" ]; do
+      page=$(curl -sSf -u "$JIRA_EMAIL:$JIRA_API_TOKEN" "$site/rest/api/3/issue/$key/comment?startAt=$start&maxResults=100" < /dev/null)
+      jq -r --arg key "$key" '
+        def text: if .type == "text" then .text elif .type == "hardBreak" then "\n" else [.content[]? | text] | join("") end;
+        .comments[]
+        | select(any(.body | if type == "string" then . else .content[]? | select(.type == "paragraph") | text end
+            | split("\n")[] | sub("^\\s+"; "") | sub("\\s+$"; "") | ltrimstr("_") | rtrimstr("_");
+            . == "Posted with the sync-jira agent skill."))
+        | ["sync-jira", .author.displayName, .created[:10], $key] | @tsv' <<< "$page"
+      start=$(jq '(.startAt + (.comments | length)) as $n | select(.comments != [] and $n < .total) | $n' <<< "$page")
+    done
   done | awk -F '\t' -v since="$since" '$3 >= since' | tee jira-skill-use.tsv
   cut -f1,2 jira-skill-use.tsv | sort | uniq -c | sort -rn
 )
 ```
+
+As on GitHub, the line counts only on a line of its own, so a comment that quotes it in a sentence or a quote block is not counted. It reads every page of each ticket's comments.
 
 ## What it misses
 
