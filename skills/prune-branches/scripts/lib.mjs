@@ -185,8 +185,8 @@ function ignoredUnder(root, dir, budget) {
 }
 
 // Whether a worktree has submodules checked out, as `git worktree remove` judges it: its folder in the git folder holds
-// their repositories, or a submodule in its index has a .git. Removing it deletes their commits and files, which no
-// undo brings back.
+// their repositories, or a submodule in its index has a .git. Removing it deletes their commits and files, which the
+// clean-up cannot check.
 async function hasSubmodules(path) {
   const gitDir = await gitOut(['-C', path, 'rev-parse', '--absolute-git-dir']).catch(() => null);
   if (gitDir && statSync(join(gitDir, 'modules'), { throwIfNoEntry: false })?.isDirectory()) return true;
@@ -239,7 +239,7 @@ function forgiving(path) {
 }
 
 // Whether the git folder of a worktree whose folder is missing holds the repositories of its submodules. Removing the
-// record deletes that git folder, and with it their commits, which no undo brings back.
+// record deletes that git folder, and with it their commits, which the clean-up cannot check.
 export function recordHasModules(common, rawPath) {
   const root = join(common, 'worktrees');
   const want = forgiving(rawPath);

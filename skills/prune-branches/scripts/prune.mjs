@@ -10,14 +10,12 @@
 //
 // Long-lived branches are refused whatever the plan says. Anything that changed since the scan is skipped: a branch or
 // worktree that moved, a PR closed, reopened or active again, a branch that became the head or base of an open PR, and a
-// branch judged merged when the branch it was judged against, such as main, was rewritten since. Before deleting
-// anything it copies the commits it deletes into a bundle beside the plan, and as it goes it writes undo.sh there,
-// which restores the branches, worktrees, PRs, stashes and the setting. Files never committed in a removed worktree
-// cannot come back.
+// branch judged merged when the branch it was judged against, such as main, was rewritten since. It keeps no copy of
+// what it deletes: the user's confirmation of what the plan shows is the safeguard.
 import { createHash } from 'node:crypto';
-import { existsSync, lstatSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { lstatSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { fetchConfig, firstLine, gateOf, git, gitOut, graphql, listFiles, plural, pool, quote, real, recordHasModules, run,
+import { fetchConfig, firstLine, gateOf, git, gitOut, graphql, listFiles, plural, pool, real, recordHasModules, run,
   sameRepoUrl, scratchRepo, size, worktreeState, worktrees } from './lib.mjs';
 
 const usage = 'usage: node prune.mjs <plan.json> <ids>... [--check] [--force <ids>] [--auto-delete <remote>]...';
@@ -228,7 +226,6 @@ for (const name of new Set(items.map((item) => item.judgedOn).filter(Boolean))) 
   baseProblems.set(name, problem);
 }
 const outDir = dirname(planPath);
-const recordsDir = join(real(plan.common), 'prune-branches');
 const longLived = (name) => `\`${name}\` is a long-lived branch, which prune-branches never deletes`;
 const prList = (prs) => prs.map((pr) => `#${pr.number}`).join(', ');
 
@@ -237,7 +234,7 @@ function recordProblem(a, w, path) {
   if (!w.prunable) return `the folder ${path} is back; scan again`;
   if (a.heads[path] !== w.sha) return `the worktree record of ${path} moved to another commit since the scan; scan again`;
   if (recordHasModules(plan.common, path)) {
-    return 'its git folder holds the repositories of its submodules, which no undo brings back; remove it yourself';
+    return 'its git folder holds the repositories of its submodules, whose commits would be lost; remove it yourself';
   }
   return null;
 }
@@ -252,7 +249,7 @@ async function checkWorktree(a, w) {
   const state = await worktreeState(w.path, mainPath);
   if (state.error) return { skip: `could not read it: ${state.error}` };
   if (state.submodules) {
-    return { skip: 'it has submodules checked out, whose own commits and files no undo brings back; remove it yourself' };
+    return { skip: 'it has submodules checked out, whose own commits and files it cannot check; remove it yourself' };
   }
   if (state.capped) return { skip: 'it holds ignored folders too big to check file by file; remove it yourself' };
   const dirty = [...state.modified, ...state.untracked];
@@ -264,17 +261,14 @@ async function checkWorktree(a, w) {
 async function check(a) {
   if (a.type === 'worktree-prune') {
     const paths = [];
-    const saves = [];
     for (const path of a.paths) {
       const w = trees.find((tree) => tree.rawPath === path);
       if (!w) continue;
       const problem = recordProblem(a, w, path);
       if (problem) return { skip: problem };
       paths.push(path);
-      // A detached record may hold the last reference to its commit.
-      if (!w.branch) saves.push(w.sha);
     }
-    return paths.length ? { paths, saves } : { gone: true };
+    return paths.length ? { paths } : { gone: true };
   }
   if (a.type === 'worktree') {
     const w = treeAt.get(real(a.path));
@@ -324,10 +318,6 @@ async function check(a) {
       if (await refSha(ref.ref) === ref.sha) refs.push(ref);
     }
     return refs.length ? { refs } : { gone: true };
-  }
-  if (a.type === 'records') {
-    const paths = a.paths.filter((path) => existsSync(path) && dirname(real(path)) === recordsDir && real(path) !== real(outDir));
-    return paths.length ? { paths } : { gone: true };
   }
   return { skip: `unknown action ${a.type}` };
 }
@@ -404,7 +394,7 @@ await pool(items, 8, async (item) => {
   item.gone = !item.skip && item.actions.every((a) => a.check.gone);
 });
 
-const labelOf = (item) => (['tracking', 'prune', 'records'].includes(item.kind) ? item.label : `\`${item.label}\``);
+const labelOf = (item) => (['tracking', 'prune'].includes(item.kind) ? item.label : `\`${item.label}\``);
 const ready = (item) => !item.skip && !item.failed && !item.gone;
 const skipLines = (list) => list.map((item) => `- ${item.id} ${labelOf(item)}: ${item.skip ?? item.failed}`);
 
@@ -426,7 +416,6 @@ function describe(item) {
     }
     if (a.type === 'stash') return 'drop it';
     if (a.type === 'tracking') return `drop ${plural(a.check.refs.length, 'ref')}`;
-    if (a.type === 'records') return `delete ${plural(a.check.paths.length, 'folder')}`;
     return a.type;
   });
   return `- ${item.id} ${labelOf(item)}: ${steps.join(', then ')}${item.lost ? `; loses ${item.lost}` : ''}`;
@@ -451,113 +440,17 @@ if (opt.check) {
 
 // --- The run ------------------------------------------------------------------------------------------------------
 
-const undoPath = join(outDir, 'undo.sh');
-const hadUndo = existsSync(undoPath);
-const undoBefore = hadUndo ? readFileSync(undoPath, 'utf8')
-  : '#!/bin/sh\n# Undoes branch clean-ups: run it whole with `sh undo.sh`, or copy the lines you need. Files never committed\n'
-  + '# in a removed worktree cannot come back.\n';
-// Undo lines in the order they must run: the commits first, then the branches, then what needs them.
-const undo = { commits: [], local: [], remote: [], prs: [], worktrees: [], stashes: [], tracking: [], settings: [] };
-const runTitle = `# ${new Date().toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}: `
-  + `${compact(chosen)}${offers.length ? ` and auto-delete for ${offers.map((offer) => offer.repo).join(', ')}` : ''}`;
-let wroteUndo = false;
-function writeUndo() {
-  const lines = Object.values(undo).flat();
-  if (lines.length > undo.commits.length) {
-    writeFileSync(undoPath, `${undoBefore}\n${runTitle}\ncd ${quote(plan.top)} || exit 1\n${lines.join('\n')}\n`, { mode: 0o755 });
-    wroteUndo = true;
-  } else if (wroteUndo) {
-    // The run's only change was taken back, such as a PR reopened because its branch stayed.
-    if (hadUndo) writeFileSync(undoPath, undoBefore, { mode: 0o755 });
-    else rmSync(undoPath, { force: true });
-    wroteUndo = false;
-  }
-}
-
-// Copies the commits the run deletes into a bundle, so undo.sh can bring them back after git has collected them.
-// Returns the bundle's path, or null when every one of them is in a default branch, and the commits it could not get.
-async function saveCommits(list, path) {
-  const wanted = new Map();
-  for (const { a } of list) {
-    if (a.type === 'tracking') for (const ref of a.check.refs) wanted.set(ref.sha, null);
-    else if (a.type === 'worktree-prune') for (const sha of a.check.saves) wanted.set(sha, null);
-    else if (a.type === 'local' || a.type === 'stash' || (a.type === 'worktree' && !a.branch)) wanted.set(a.sha, null);
-    else if (a.type === 'remote' || a.type === 'close-pr') wanted.set(a.sha, a);
-  }
-  if (!wanted.size) return { path: null, missing: [] };
-  const commitOf = async (rev) => (await sgit(['rev-parse', '--verify', '--quiet', `${rev}^{commit}`], { ok: [0, 1, 128] }))
-    .stdout.trim();
-  const present = async () => new Set((await sgit(['cat-file', '--batch-check'], { input: `${[...wanted.keys()].join('\n')}\n` }))
-    .stdout.split('\n').filter((line) => line && !line.endsWith(' missing')).map((line) => line.split(' ')[0]));
-  let have = await present();
-  // Commits only on a remote come from there.
-  const fetches = new Map();
-  for (const [sha, a] of wanted) {
-    if (have.has(sha) || !a) continue;
-    if (!fetches.has(a.remote)) fetches.set(a.remote, []);
-    fetches.get(a.remote).push(branchOf(a));
-  }
-  if (fetches.size) {
-    let n = 0;
-    for (const [remote, names] of fetches) {
-      const url = plan.remotes.find((r) => r.name === remote).url;
-      await sgit(['fetch', '-q', '--no-tags', url, ...names.map((name) => `+refs/heads/${name}:refs/fetched/${n++}`)],
-        { ok: [0, 1, 128] });
-    }
-    have = await present();
-  }
-  const shas = [...wanted.keys()].filter((sha) => have.has(sha));
-  const missing = [...wanted.keys()].filter((sha) => !have.has(sha));
-  if (!shas.length) return { path: null, missing };
-  await sgit(['update-ref', '--stdin'], { input: shas.map((sha, i) => `create refs/undo/${i} ${sha}\n`).join('') });
-  // The default branches stay, so the bundle leaves out what they hold: up to where this repository's copy of each and
-  // the remote's branch as it is now agree. A copy left on commits the remote has since rewound loses them at the next
-  // fetch, and the bundle has to hold them. With the remote out of reach, the copy is all there is to go on.
-  const bases = [];
-  for (const [i, r] of plan.remotes.entries()) {
-    const copy = r.default ? await refSha(`refs/remotes/${r.name}/${r.default}`) : '';
-    if (!copy) continue;
-    const target = remotesNow.get(r.name)?.heads.get(r.default) ?? r.defaultSha;
-    let now = target ? await commitOf(target) : '';
-    if (target && !now) {
-      await sgit(['fetch', '-q', '--no-tags', r.url, `+refs/heads/${r.default}:refs/bases/${i}`], { ok: [0, 1, 128] });
-      now = await commitOf(`refs/bases/${i}`);
-    }
-    const base = now ? (await sgit(['merge-base', copy, now], { ok: [0, 1] })).stdout.trim() : copy;
-    if (base) bases.push(`^${base}`);
-  }
-  const made = await sgit(['bundle', 'create', '-q', path, '--stdin'],
-    { input: `${[...shas.map((_, i) => `refs/undo/${i}`), ...bases].join('\n')}\n`, ok: [0, 128] });
-  if (made.code === 0) return { path, missing };
-  if (/empty bundle/i.test(made.stderr)) return { path: null, missing };
-  throw new Error(firstLine(made.stderr));
-}
-
 const of = (type) => items.filter(ready).flatMap((item) => item.actions.filter((a) => a.type === type && !a.check.gone)
   .map((a) => ({ item, a })));
 const fault = (item, reason) => {
   item.failed ??= reason;
 };
-const done = { worktrees: 0, local: 0, remote: new Map(), prs: 0, stashes: 0, tracking: 0, cleanups: 0, settings: [] };
+const done = { worktrees: 0, local: 0, remote: new Map(), prs: 0, stashes: 0, tracking: 0, settings: [] };
 const forgotten = new Set();
 const problems = [];
 let freed = 0;
 
-const all = items.filter(ready).flatMap((item) => item.actions.filter((a) => !a.check.gone).map((a) => ({ item, a })));
-const bundles = existsSync(outDir) ? readdirSync(outDir).filter((name) => /^undo-\d+\.bundle$/.test(name)).length : 0;
-let saved;
-try {
-  saved = await saveCommits(all, join(outDir, `undo-${bundles + 1}.bundle`));
-} catch (error) {
-  fail(`Could not copy the commits for undo, so nothing was changed: ${error.message}`);
-}
-for (const { item, a } of all) {
-  const shas = a.type === 'tracking' ? a.check.refs.map((ref) => ref.sha) : a.type === 'worktree-prune' ? a.check.saves : [a.sha];
-  if (shas.some((sha) => saved.missing.includes(sha))) item.skip ??= 'could not copy its commits for undo, so it was left';
-}
-if (saved.path) undo.commits.push(`git bundle unbundle ${quote(saved.path)} >/dev/null`);
-
-// Worktrees and records are checked again just before they go, as files may change while the commits are copied. A
+// Worktrees and records are checked again just before they go, as files can change after the first check. A
 // worktree record whose folder is missing goes on its own: `git worktree prune` would take every such record.
 for (const { item, a } of of('worktree-prune')) {
   for (const path of a.check.paths) {
@@ -575,10 +468,6 @@ for (const { item, a } of of('worktree-prune')) {
       break;
     }
     forgotten.add(path);
-    if (!w.branch) {
-      undo.worktrees.push(`git worktree add --detach ${quote(path)} ${w.sha}`);
-      writeUndo();
-    }
   }
 }
 
@@ -600,11 +489,8 @@ for (const { item, a } of of('worktree')) {
     fault(item, firstLine(removed.stderr));
     continue;
   }
-  undo.worktrees.push(a.branch ? `git worktree add ${quote(a.path)} ${quote(a.branch)}`
-    : `git worktree add --detach ${quote(a.path)} ${a.sha}`);
   done.worktrees++;
   freed += item.sizeKB ?? 0;
-  writeUndo();
 }
 
 for (const { item, a } of of('local')) {
@@ -612,17 +498,12 @@ for (const { item, a } of of('local')) {
     fault(item, 'the local branch moved; scan again');
     continue;
   }
-  const [remote, merge] = await Promise.all(['remote', 'merge'].map((key) => gitOut(['config', `branch.${a.name}.${key}`])
-    .catch(() => '')));
   const deleted = await git(['branch', '-D', a.name], { ok: [0, 1, 128] });
   if (deleted.code !== 0) {
     fault(item, firstLine(deleted.stderr));
     continue;
   }
-  undo.local.push([`git branch ${quote(a.name)} ${a.sha}`, ...(remote && merge ? [`git config ${quote(`branch.${a.name}.remote`)} `
-    + `${quote(remote)}`, `git config ${quote(`branch.${a.name}.merge`)} ${quote(merge)}`] : [])].join(' && '));
   done.local++;
-  writeUndo();
 }
 
 // A PR is closed before its branch goes, so it closes as a clean-up rather than because its branch went. Its comment
@@ -639,11 +520,8 @@ for (const { item, a } of of('close-pr')) {
     fault(item, `could not close PR #${a.number}: ${errorText(error)}`);
     continue;
   }
-  a.reopen = `gh pr reopen ${a.number} -R ${quote(`${a.host}/${a.repo}`)}`;
-  undo.prs.push(a.reopen);
   done.prs++;
   closed.push({ item, a });
-  writeUndo();
 }
 
 // Remote branches go in batches, each deletion leased on the commit the scan saw. A branch two items share goes once:
@@ -669,7 +547,6 @@ for (const [remote, names] of deletions) {
     for (const [name, users] of batch) {
       const result = results.get(name);
       if (result?.flag === '-') {
-        undo.remote.push(`git push --no-verify ${quote(remote)} ${users[0].a.sha}:${quote(`refs/heads/${name}`)}`);
         done.remote.set(remote, (done.remote.get(remote) ?? 0) + 1);
         for (const { a } of users) a.deleted = true;
         continue;
@@ -678,7 +555,6 @@ for (const [remote, names] of deletions) {
         : result?.summary ?? (firstLine(pushed.stderr) || 'the push failed');
       for (const { item } of users) fault(item, reason);
     }
-    writeUndo();
   }
 }
 
@@ -694,13 +570,11 @@ for (const { item, a } of closed) {
   }
   try {
     await run('gh', ['pr', 'reopen', String(a.number), '-R', repo]);
-    undo.prs.splice(undo.prs.indexOf(a.reopen), 1);
     done.prs--;
     item.failed = `${item.failed ?? 'its branch stayed'}; PR #${a.number} was reopened`;
   } catch (error) {
     item.failed = `${item.failed ?? 'its branch stayed'}; PR #${a.number} stays closed: ${errorText(error)}`;
   }
-  writeUndo();
 }
 
 for (const { item, a } of of('stash')) {
@@ -711,24 +585,14 @@ for (const { item, a } of of('stash')) {
     fault(item, firstLine(dropped.stderr));
     continue;
   }
-  undo.stashes.push(`git stash store -m ${quote(a.message)} ${a.sha}`);
   done.stashes++;
-  writeUndo();
 }
 
 for (const { a } of of('tracking')) {
   for (const ref of a.check.refs) {
     if ((await git(['update-ref', '-d', ref.ref, ref.sha], { ok: [0, 1, 128] })).code !== 0) continue;
-    undo.tracking.push(`git update-ref ${quote(ref.ref)} ${ref.sha}`);
     done.tracking++;
   }
-  writeUndo();
-}
-
-for (const { item, a } of of('records')) {
-  for (const path of a.check.paths) rmSync(path, { recursive: true, force: true });
-  done.cleanups += a.check.paths.length;
-  freed += item.sizeKB ?? 0;
 }
 
 for (const offer of offers) {
@@ -738,9 +602,7 @@ for (const offer of offers) {
     problems.push(`- auto-delete for \`${offer.repo}\`: ${errorText(error)}`);
     continue;
   }
-  undo.settings.push(`gh repo edit ${quote(`${offer.host}/${offer.repo}`)} --delete-branch-on-merge=false`);
   done.settings.push(offer.repo);
-  writeUndo();
 }
 
 // --- Report -------------------------------------------------------------------------------------------------------
@@ -754,7 +616,6 @@ const parts = [
   done.stashes && `${plural(done.stashes, 'stash', 'stashes')} dropped`,
   done.tracking && `${plural(done.tracking, 'tracking ref')} dropped`,
   forgotten.size && `${plural(forgotten.size, 'missing worktree folder')} forgotten`,
-  done.cleanups && `${plural(done.cleanups, 'old clean-up record')} deleted`,
   ...done.settings.map((repo) => `auto-delete turned on for \`${repo}\``),
 ].filter(Boolean);
 const lines = [`**Done**: ${finished.length} of ${plural(items.length, 'item')}${freed ? ` · freed ${size(freed)}` : ''}`
@@ -765,9 +626,4 @@ const gone = items.filter((item) => item.gone);
 if (skipped.length) lines.push('', `**Skipped ${skipped.length}**, left as they were:`, ...skipLines(skipped));
 if (failed.length || problems.length) lines.push('', `**Failed ${failed.length + problems.length}**:`, ...skipLines(failed), ...problems);
 if (gone.length) lines.push('', `Gone already: ${compact(gone.map((item) => item.id))}.`);
-if (Object.values(undo).flat().length > undo.commits.length) {
-  lines.push('', `**Undo**: \`sh ${quote(undoPath)}\` restores them; files never committed in removed worktrees cannot come back.`);
-} else if (saved.path) {
-  rmSync(saved.path, { force: true });
-}
 console.log(lines.join('\n'));

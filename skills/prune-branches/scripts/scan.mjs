@@ -845,20 +845,6 @@ if (opt.only.has('remote')) {
   }
 }
 
-// Folders of earlier clean-ups, with their undo data, once RECORD_DAYS old. Only a scan of every part offers them, and
-// the scratch repositories beside them are not theirs.
-const RECORD_DAYS = 90;
-if (PARTS.every((part) => opt.only.has(part))) {
-  const root = join(common, 'prune-branches');
-  const old = (existsSync(root) ? readdirSync(root) : []).filter((name) => !name.startsWith('.')).map((name) => join(root, name))
-    .filter((path) => statSync(path).isDirectory() && daysSince(statSync(path).mtimeMs) >= RECORD_DAYS);
-  if (old.length) {
-    add({ tier: 'A', code: 'records', kind: 'records', label: plural(old.length, 'old clean-up record'), where: ['.git'],
-      why: `undo data of clean-ups over ${RECORD_DAYS} days old`, mine: true, sizeOf: old,
-      actions: [{ type: 'records', paths: old }] });
-  }
-}
-
 // Stashes.
 if (opt.only.has('stashes')) {
   const out = await gitOut(['stash', 'list', '--format=%gd%x09%H%x09%ct%x09%gs']);
@@ -868,7 +854,7 @@ if (opt.only.has('stashes')) {
     const stale = daysSince(date) >= opt.days;
     const shown = await git(['stash', 'show', '--include-untracked', '--shortstat', sha], { ok: [0, 1, 128] });
     add({ tier: stale ? 'C' : 'K', code: stale ? 'stash' : 'recent-stash', kind: 'stash', label: ref, where: ['stash'],
-      why: subject, lost: stat(shown.stdout), date, owner: 'you', mine: true, actions: [{ type: 'stash', sha, message: subject }] });
+      why: subject, lost: stat(shown.stdout), date, owner: 'you', mine: true, actions: [{ type: 'stash', sha }] });
   }
 }
 
@@ -950,7 +936,7 @@ for (const item of items.filter((i) => i.unrelated && !i.hidden && i.tier === 'C
 
 // --- IDs and output ----------------------------------------------------------------------------------------------
 
-const KIND_ORDER = { worktree: 0, local: 1, remote: 2, stash: 3, tracking: 4, prune: 5, records: 6 };
+const KIND_ORDER = { worktree: 0, local: 1, remote: 2, stash: 3, tracking: 4, prune: 5 };
 // A items show as one line per group and C items by kind of decision, so each group's IDs run in sequence.
 const groupOf = (item) => `${KIND_ORDER[item.kind]} ${item.code} ${item.where.join(',')}`;
 const C_TEXT = { 'stale-pr': 'stale PRs to close', closed: 'closed without merge', 'local-only': 'never pushed',
@@ -979,7 +965,7 @@ const whoCell = (item) => [item.date ? age(item.date) : '', item.owner ? (item.m
   ? ' (left the org)' : ''}`) : ''].filter(Boolean).join(' · ');
 const whereCell = (item) => `${item.where.join(', ')}${item.sizeKB ? ` · ${size(item.sizeKB)}` : ''}`;
 // Branches and stashes are names; counts of refs or worktree records are plain text.
-const labelCell = (item) => (['tracking', 'prune', 'records'].includes(item.kind) ? cell(item.label) : `\`${cell(item.label)}\``);
+const labelCell = (item) => (['tracking', 'prune'].includes(item.kind) ? cell(item.label) : `\`${cell(item.label)}\``);
 const whyCell = (item) => cell(`${item.why}${item.lost ? `; loses ${item.lost}` : ''}`);
 const range = (list) => (list.length === 1 ? list[0].id : `${list[0].id}–${list.at(-1).id}`);
 const sum = (list) => list.reduce((total, i) => total + (i.sizeKB ?? 0), 0);
@@ -987,7 +973,7 @@ const sum = (list) => list.reduce((total, i) => total + (i.sizeKB ?? 0), 0);
 const A_TEXT = {
   'pr-merged': 'PR merged', 'merged-more': 'PR merged, later commits also in the default branch',
   'in-default': 'code already in the default branch', tracking: 'branches already deleted on the remote',
-  'worktree-prune': 'their folders are missing', records: 'undo data of old clean-ups',
+  'worktree-prune': 'their folders are missing',
 };
 function aLines(list) {
   const groups = new Map();
@@ -1153,6 +1139,13 @@ const plan = {
       ? [...item.actions.filter((a) => a.type !== 'remote'), item.closePr] : item.actions })),
 };
 
+// prune.mjs refuses a plan over a day old, so the folders of older scans go. The scratch repositories beside them start
+// with a dot.
+const plansDir = join(common, 'prune-branches');
+for (const name of existsSync(plansDir) ? readdirSync(plansDir) : []) {
+  const path = join(plansDir, name);
+  if (/^\d{8}-\d{6}$/.test(name) && daysSince(statSync(path).mtimeMs) >= 1) rmSync(path, { recursive: true, force: true });
+}
 mkdirSync(outDir, { recursive: true });
 writeFileSync(join(outDir, 'plan.json'), `${JSON.stringify(plan, null, 1)}\n`);
 writeFileSync(reportPath, `${report.join('\n')}\n`);

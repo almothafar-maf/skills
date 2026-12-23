@@ -1,6 +1,6 @@
 # prune-branches
 
-Cleans up a repository's branches, on your machine and on GitHub: merged ones, squash merges included; stale ones and the open or draft pull requests that hold them; worktrees and the disk they fill; and old stashes. It sorts everything into safe to delete, check first and your call, asks you plain numbered questions, and deletes only what you pick, keeping an undo script. It never deletes `main`, `master`, `develop` or another long-lived branch. The agent follows [its SKILL.md](../skills/prune-branches/SKILL.md).
+Cleans up a repository's branches, on your machine and on GitHub: merged ones, squash merges included; stale ones and the open or draft pull requests that hold them; worktrees and the disk they fill; and old stashes. It sorts everything into safe to delete, check first and your call, asks you plain numbered questions, and deletes only what you pick. It never deletes `main`, `master`, `develop` or another long-lived branch. The agent follows [its SKILL.md](../skills/prune-branches/SKILL.md).
 
 ## Example
 
@@ -53,9 +53,9 @@ You answer `1 yes, 2 none, 3 C1 C3, 4 yes`. C1 and C3 lose work, so it first lis
 > - C1 `feat/search-sku`: delete the local branch, then delete it on `origin`; loses 6 files +210 −35
 > - C3 `feat/dark-mode`: close PR #401, delete it on `origin`, then comment on the PR how to restore it; loses 9 files +330 −12
 >
-> ⏸️ **Waiting for your answer: 1 question.** Delete these? `yes` or `no`
+> ⏸️ **Waiting for your answer: 1 question.** Delete these? There is no undo. `yes` or `no`
 
-You reply `yes`. It deletes the 12 A items and C1, closes #401, deletes its branch and comments on it how to restore it, turns on auto-delete, and ends with what it did and the command that undoes it all: `sh <path>/undo.sh`.
+You reply `yes`. It deletes the 12 A items and C1, closes #401, deletes its branch and comments on it how to restore it, turns on auto-delete, and ends with what it did and what it skipped.
 
 ## Run it
 
@@ -76,14 +76,14 @@ It needs git 2.38 or later, Node 18 or later, and `gh` signed in for GitHub remo
 
 It fetches each remote and fast-forwards your `main`, `develop`, `release/*` and the other long-lived branches that are behind, never your other branches. Then it judges every branch against each remote's default branch as it is on the remote now, so a local `main` that is behind cannot mislead it. A branch counts as merged when its code is in the default branch: merged, squashed or rebased in, or already there, so that merging it would change nothing. A pull request merged into `develop` or a release branch counts too.
 
-- ✅ **A · safe to delete**: nothing is lost. Merged branches, their worktrees and their copies on the remote, records of worktrees whose folder is gone, tracking refs of branches the remote already deleted, and the undo data of old clean-ups.
+- ✅ **A · safe to delete**: nothing is lost. Merged branches, their worktrees and their copies on the remote, records of worktrees whose folder is gone, and tracking refs of branches the remote already deleted.
 - ⚠️ **B · check first**: merged, but something may still be lost or in use, such as uncommitted changes, an ignored `.env` or local database with no identical copy in the main folder, a worktree used in the last day, or commits added after the PR merged.
 - ❓ **C · your call**: work would be lost or a PR closed. Branches stale without a PR, or whose PR was closed without merge; open and draft PRs left idle; branches that share no history with the default branch, such as one holding PR screenshots, with the PRs whose images would break; unused worktrees of long-lived branches; and old stashes.
 - 🔒 **Kept**: long-lived branches (`main`, `master`, `develop`, `gh-pages`, `release/*`, `hotfix/*`, `1.x` and the like), the default branch, branches GitHub protects, branches with a PR active in the last 30 days or closed in the last week, branches newer than 30 days, the folder you run it in, and branches on a remote you cannot push to or whose pull requests it could not read. Worktrees with submodules, or with ignored folders too big to check file by file, stay too; it gives you the command to remove each yourself.
 
 By default it shows your own branches and anyone's merged ones; `everyone` adds the rest. Each B and C row gives its pull request's title, since branch names do not always say what a branch holds.
 
-It changes nothing until you answer, and asks again before anything that loses work. A worktree's uncommitted and ignored files go only as that second question listed them: if they change after it, even while the clean-up runs, the worktree stays until you see them. Before each deletion it checks the item again and skips it if anything moved since the scan, such as new commits, new activity on its pull request, or a default branch rewritten so that it may no longer hold the code. It copies every commit it deletes into a bundle first, and writes `undo.sh`, which restores the branches, worktrees, stashes and pull requests; only files never committed in a removed worktree cannot come back. Closing a pull request deletes its branch, then posts a comment saying why and how to restore it; if the branch cannot be deleted, the pull request is reopened.
+It changes nothing until you answer, and asks again before anything that loses work. A worktree's uncommitted and ignored files go only as that second question listed them: if they change after it, even while the clean-up runs, the worktree stays until you see them. Before each deletion it checks the item again and skips it if anything moved since the scan, such as new commits, new activity on its pull request, or a default branch rewritten so that it may no longer hold the code. It keeps no backup, so check the list before you answer `yes`. Closing a pull request deletes its branch, then posts a comment saying why and how to restore it; if the branch cannot be deleted, the pull request is reopened.
 
 When GitHub's automatic deletion of merged branches is off, it offers to turn it on if you are a repository admin, and otherwise says that an admin can.
 
