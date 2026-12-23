@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import { closeSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, realpathSync,
   rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve, sep } from 'node:path';
 
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
@@ -205,6 +205,7 @@ export async function worktreeState(path, mainPath) {
   const state = { modified: [], untracked: [], localFiles: [], capped: false, submodules: false,
     error: status.code === 0 ? null : firstLine(status.stderr) };
   const budget = { left: WALK_LIMIT, capped: false };
+  const root = `${real(path)}${sep}`;
   const fields = status.stdout.split('\0');
   for (let i = 0; i < fields.length; i++) {
     const entry = fields[i];
@@ -217,7 +218,11 @@ export async function worktreeState(path, mainPath) {
       } else if (!REGENERABLE.test(basename(file)) && lstatSync(join(path, file), { throwIfNoEntry: false })?.isFile()) {
         candidates = [file];
       }
-      for (const local of candidates) if (!sameFile(join(path, local), join(mainPath, local))) state.localFiles.push(local);
+      // A main-folder file that a symlink resolves into the worktree is no copy: it goes with the worktree.
+      for (const local of candidates) {
+        const copy = join(mainPath, local);
+        if (real(copy).startsWith(root) || !sameFile(join(path, local), copy)) state.localFiles.push(local);
+      }
     } else if (entry.startsWith('??')) state.untracked.push(file);
     else state.modified.push(file);
     if (/^(?:[RC].|.[RC])/.test(entry)) i++;
