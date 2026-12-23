@@ -12,6 +12,8 @@ Posts the notes of a code review to the pull request for you, as one GitHub revi
 ```suggestion
   let retries = 0;
 ```
+
+_This code shows the idea and should work, but it is not tested. Please check it before you use it._
 ````
 
 The author can commit the suggestion in one click. One finding is a Major and none is Critical, so the review goes in as a comment without asking, and the reply gives its link and `Skipped 3: unused import`.
@@ -26,7 +28,7 @@ It needs `gh` signed in as you.
 
 ## What it does
 
-Each comment opens with its label in bold, then says in one to three short sentences what is wrong, why it matters and what to do, in plain English for readers with B2 to C1 English. A finding without a label gets one by the same scale: Critical blocks the merge, Major is fixed in this PR, Minor can wait for a follow-up, and Nit is optional. A finding against a written rule links it, such as a line of `CONTRIBUTING.md` or the issue. A comment carries code only when code is the quickest way to show its fix, a self-contained change: a suggestion the author can commit in one click, or a code block tagged with its language. Other findings, such as a test to add, a question or a design choice, stay in words, and code you wrote in a draft or a reply stays. The code is a reference: checked for syntax but not tested, as the review says once.
+Each comment opens with its label in bold, then says in one to three short sentences what is wrong, why it matters and what to do, in plain English for readers with B2 to C1 English. A finding without a label gets one by the same scale: Critical blocks the merge, Major is fixed in this PR, Minor can wait for a follow-up, and Nit is optional. A finding against a written rule links it, such as a line of `CONTRIBUTING.md` or the issue. A comment carries code only when code is the quickest way to show its fix, a self-contained change: a suggestion the author can commit in one click, or a code block tagged with its language. Other findings, such as a test to add, a question or a design choice, stay in words, and code you wrote in a draft or a reply stays. The code is a reference: checked for syntax but not tested, as a short note under the code in each comment says, where the reader cannot miss it.
 
 A finding on lines outside the diff goes on its file, with a link to the lines. Only findings about files the PR does not change, or about the PR as a whole, go in the review body. Typos, capital letters and formatting in the PR's title and description are fixed in place, and the review body says what changed and why. When the PR changes the UI and its description has no screenshots, changes an API contract and has no JSON sample, or claims to make code faster or lighter and has no benchmark, the review body asks the author for them, as a Major for a JSON sample and a Minor for screenshots or a benchmark, and says the [pr-evidence](pr-evidence.md) skill can add them. On your own PR, it suggests `/pr-evidence` to you instead.
 
