@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.3.1](https://github.com/almothafar-maf/skills/compare/v1.3.0...v1.3.1) (2026-12-23)
+
+
+### Bug Fixes
+
+* put post-findings' untested-code note right under the code ([#18](https://github.com/almothafar-maf/skills/issues/18)) ([62564b3](https://github.com/almothafar-maf/skills/commit/62564b38d0c913d97b8ac702b967cf951016592c))
+
 ## [1.3.0](https://github.com/almothafar-maf/skills/compare/v1.2.0...v1.3.0) (2026-12-23)
 
 
