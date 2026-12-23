@@ -2,7 +2,7 @@
 
 Agent skills by [@almothafar-maf](https://github.com/almothafar-maf), in the [Agent Skills](https://agentskills.io) format, so Claude Code, GitHub Copilot, Cursor and other agents can run them.
 
-| Skill | What it does |
+| &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Skill&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; | What it does |
 | --- | --- |
 | [`sync-jira`](docs/sync-jira.md) | Keeps your Jira tickets in step with your GitHub work, so you do not update them by hand: statuses, PR links and releases follow your PRs, and new tickets, PR keys and assignee fixes wait for your go |
 | [`review-ci`](docs/review-ci.md) | Finds the CI jobs that slow your pull requests down or waste runner time, from four weeks of GitHub Actions runs, and fixes them once you answer, while every required check keeps reporting |
