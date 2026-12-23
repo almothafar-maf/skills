@@ -199,7 +199,9 @@ async function hasSubmodules(path) {
 // the main folder, including those inside ignored folders such as .claude/. `capped` means some ignored folders were too
 // big to check in full; `submodules` that it has submodules checked out.
 export async function worktreeState(path, mainPath) {
-  const status = await git(['-C', path, 'status', '--porcelain=v1', '-z', '--ignored=matching'], { ok: [0, 128] });
+  // Set here, as status.showUntrackedFiles=no makes git refuse --ignored.
+  const status = await git(['-C', path, 'status', '--porcelain=v1', '-z', '--ignored=matching', '--untracked-files=normal'],
+    { ok: [0, 128] });
   const state = { modified: [], untracked: [], localFiles: [], capped: false, submodules: false,
     error: status.code === 0 ? null : firstLine(status.stderr) };
   const budget = { left: WALK_LIMIT, capped: false };
@@ -328,22 +330,44 @@ export async function pool(items, limit, fn) {
   return results;
 }
 
-// The GitHub host, owner and name a remote URL points at, or null. An SSH host alias, such as github-work in
-// ~/.ssh/config, is resolved through `ssh -G`.
-export async function githubRepo(url) {
-  const match = url.match(/^(?:[\w+.-]+:\/\/)?(?:[^@/]+@)?([^:/]+)(?::\d+)?[:/](.+?)\/([^/]+?)(?:\.git)?\/?$/);
-  if (!match) return null;
-  let [, host, owner, name] = match;
-  if (host !== 'github.com' && host !== process.env.GH_HOST && !host.includes('.')) {
-    try {
-      host = (await run('ssh', ['-G', host])).stdout.match(/^hostname (\S+)$/m)?.[1] ?? host;
-    } catch {
-      // Not an SSH alias.
-    }
+const sshHosts = new Map();
+const ghHosts = new Map();
+
+// The host an SSH alias in ~/.ssh/config stands for, such as github-work or github.com-work, from `ssh -G`.
+function sshHost(alias) {
+  if (!sshHosts.has(alias)) {
+    sshHosts.set(alias, run('ssh', ['-G', alias]).then(({ stdout }) => stdout.match(/^hostname (\S+)$/m)?.[1] ?? alias,
+      () => alias));
   }
-  if (host === 'ssh.github.com') host = 'github.com';
-  if (host !== 'github.com' && host !== process.env.GH_HOST) return null;
-  return { host, owner: owner.replace(/^\/+/, ''), name };
+  return sshHosts.get(alias);
+}
+
+// Whether gh has an account on a host, such as a GitHub Enterprise one, even one whose token failed. A gh without
+// `auth status --json` answers by its exit code.
+function ghKnows(host) {
+  if (!ghHosts.has(host)) {
+    ghHosts.set(host, run('gh', ['auth', 'status', '--hostname', host, '--json', 'hosts'], { ok: [0, 1] })
+      .then(({ stdout }) => JSON.parse(stdout).hosts[host]?.length > 0)
+      .catch(() => run('gh', ['auth', 'status', '--hostname', host]).then(() => true, () => false)));
+  }
+  return ghHosts.get(host);
+}
+
+// The GitHub host a remote's host is: github.com, GH_HOST or a host gh has an account on; else null.
+async function gitHubHost(host) {
+  const name = host === 'ssh.github.com' ? 'github.com' : host;
+  return name === 'github.com' || name === process.env.GH_HOST || await ghKnows(name) ? name : null;
+}
+
+// The GitHub host, owner and name a remote URL points at, or null. An SSH URL's host may be an alias in ~/.ssh/config,
+// such as github-work or github.com-work.
+export async function githubRepo(url) {
+  const match = url.match(/^(?:([\w+.-]+):\/\/)?(?:[^@/]+@)?([^:/]+)(?::\d+)?([:/])(.+?)\/([^/]+?)(?:\.git)?\/?$/);
+  if (!match) return null;
+  const [, scheme, given, separator, owner, name] = match;
+  const ssh = scheme ? /^(?:ssh|git\+ssh|ssh\+git)$/.test(scheme) : separator === ':';
+  const host = await gitHubHost(given) ?? (ssh && /^\w[\w.-]*$/.test(given) ? await gitHubHost(await sshHost(given)) : null);
+  return host ? { host, owner: owner.replace(/^\/+/, ''), name } : null;
 }
 
 // Whether two remote URLs point at the same repository: equal, or the same GitHub repository by SSH or HTTPS.

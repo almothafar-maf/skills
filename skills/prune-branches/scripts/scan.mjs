@@ -137,7 +137,7 @@ const diskSize = async (paths) => (await run('du', ['-sk', ...[paths].flat()], {
 // --- Remotes -----------------------------------------------------------------------------------------------------
 
 const PR_FIELDS = 'number title state isDraft url baseRefName headRefName headRefOid isCrossRepository updatedAt '
-  + 'mergedAt closedAt author{login __typename} baseRepository{nameWithOwner}';
+  + 'mergedAt closedAt mergeCommit{oid} author{login __typename} baseRepository{nameWithOwner}';
 // `last` takes the newest PRs of a branch name used many times; they are sorted newest first when read.
 const refsQuery = (rules) => `query($owner:String!,$name:String!,$cursor:String,$n:Int!){repository(owner:$owner,`
   + `name:$name){refs(refPrefix:"refs/heads/",first:$n,after:$cursor){pageInfo{hasNextPage endCursor} nodes{name `
@@ -307,6 +307,11 @@ const intoDefault = (r, pr) => {
   return Boolean(r.parent) && pr.baseRepository.nameWithOwner.toLowerCase() === r.parent.full.toLowerCase()
     && pr.baseRefName === r.parent.default;
 };
+// Whether the default branch, as fetched, still holds a PR's merge: a force-push can take it out again.
+const stillMerged = async (r, pr) => {
+  const tip = sameRepo(r, pr) ? r.defaultSha : r.parentSha;
+  return Boolean(pr.mergeCommit?.oid && tip) && isAncestor(pr.mergeCommit.oid, tip);
+};
 
 // GitHub keeps a PR's head as refs/pull/<n>/head after its branch is deleted. Fetching the merged heads missing here
 // tells a branch that is behind its merged PR from one that moved on after the merge.
@@ -381,7 +386,9 @@ async function judgeTip(r, b) {
       break;
     }
   }
-  if (exact && intoDefault(r, exact)) return verdict('A', 'pr-merged', `#${exact.number} merged`, { pr: exact });
+  if (exact && intoDefault(r, exact) && await stillMerged(r, exact)) {
+    return verdict('A', 'pr-merged', `#${exact.number} merged`, { pr: exact });
+  }
   const c = await content(r, b.sha);
   if (c.state === 'unknown') return verdict('K', 'unknown', `could not compare with ${def}: ${c.error}`);
   const inDefault = IN_DEFAULT.has(c.state);
@@ -392,6 +399,9 @@ async function judgeTip(r, b) {
   }
   if (exact) {
     if (inDefault) return verdict('A', 'pr-merged', `#${exact.number} merged`, { pr: exact });
+    if (intoDefault(r, exact)) {
+      return verdict('B', 'merged-gone', `#${exact.number} merged, but its code is not in ${def}`, { pr: exact, lost: c.lost });
+    }
     // Merged into a long-lived branch such as develop: the skill keeps that branch, so the code stays.
     const into = `\`${exact.baseRefName}\``;
     const baseSha = sameRepo(r, exact) && gateOf(exact.baseRefName, gateExtra) ? r.branches.get(exact.baseRefName)?.sha : null;
