@@ -18,7 +18,7 @@ How to read the PR, place each comment and post the review is in [reference.md](
 - **Plain English**: readers have B2 to C1 English, often as a second language. Write short sentences, common words and the active voice, and say things literally, without idioms or figurative terms such as code smell names.
 - **Each finding once**: a finding lives in one place: its lines, its file or the review body. The body mentions an inline finding only when another note needs it as context, in a few words with a link.
 - **One review**: a run posts everything in a single review, so the author gets one notification, and leaves no pending review behind.
-- **Code is a reference**: code in a comment shows the idea. It is written to work and checked for syntax; testing it and making it work is the PR author's job.
+- **Code is a reference**: code in a comment shows the idea. It is written to work and checked for syntax; testing it and making it work is the PR author's job, as a note right under the code says.
 - **Waiting**: a question for the user numbers its items from 1, opens and closes with the waiting line, as in step 4, and ends the turn. It stays open until the user answers it: a reply about something else starts with the waiting line.
 
 ## Severity
@@ -75,6 +75,8 @@ A comment opens with its label, then gives one to three short sentences: what is
 ```suggestion
         int retries = 0;
 ```
+
+_This code shows the idea and should work, but it is not tested. Please check it before you use it._
 ````
 
 When the reason is a written rule, point to it: a [permalink](./reference.md#placement) to its line in the repository's standard, such as `CONTRIBUTING.md`, or a link to the issue, with the requirement quoted in a few words.
@@ -83,6 +85,8 @@ A comment carries code when code is the quickest way to show its fix: a self-con
 
 - A `suggestion` block when it replaces exactly the lines the comment covers: whole lines, in the file's indentation, with no language tag. The author can commit it with one click.
 - A fenced block tagged with its language, such as `java`, `ts`, `sql` or `yaml`, for any other code: code for other lines or files, or code on a file comment or in the body.
+
+Right under the code, on a line of its own, goes the note `_This code shows the idea and should work, but it is not tested. Please check it before you use it._`, so the reader sees it beside the code. Each comment, reply or body finding with code gets it once, under its last block: five comments with code carry five notes, and one comment with three blocks carries one. Code the user wrote gets it too.
 
 Check each block against the file around it: brackets, names that exist, imports and the language version. A block longer than a few lines may also get a compile check from a subagent on a small model: it builds the changed file in a scratch worktree of the PR's head with the language's quickest check, such as `tsc --noEmit` or the build's compile task, using the dependencies the checkout already has, such as a link to its `node_modules`, then removes the worktree. When the checkout has no dependencies installed, it skips the check. Tests stay with the author.
 
@@ -95,13 +99,12 @@ The review body holds, in this order:
 1. `Self review.` on the user's own PR, or for an approval, its line from step 4.
 2. Findings placed in the body, each with its label, and a permalink when it has lines.
 3. Each edit to the title or description, with its reason.
-4. When the review carries code, once: `_The code in this review shows the idea and should work, but it is not tested. Please check it before you use it._`
 
 A comment or a change request needs a body: when none of these applies, it is `A few notes inline.`
 
 Every body then ends with the **usage tag**, on a line of its own: `<!-- agent-skill post-findings -->`, or `<!-- agent-skill verify-fixes -->` when verify-fixes handed the findings over. GitHub does not show it, and a search for it shows who uses the skills.
 
-**Done when** every finding to post has its text and carries code only where code is the quickest way to show its fix or the user wrote it, every code block is checked, every title and description edit is planned, the evidence is checked, and the body is written, ending with its usage tag.
+**Done when** every finding to post has its text and carries code only where code is the quickest way to show its fix or the user wrote it, every code block is checked, every comment with code has the note under its last block, every title and description edit is planned, the evidence is checked, and the body is written, ending with its usage tag.
 
 ## 4. Choose the review type
 
