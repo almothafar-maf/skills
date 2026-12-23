@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.3.0](https://github.com/almothafar-maf/skills/compare/v1.2.0...v1.3.0) (2026-12-23)
+
+
+### Features
+
+* add the prune-branches skill ([#16](https://github.com/almothafar-maf/skills/issues/16)) ([bdcc540](https://github.com/almothafar-maf/skills/commit/bdcc54035c4dde5438b76173bb7e16feba50800e))
+* ask what to do with a sync-jira ticket whose PR closed without merging ([adea242](https://github.com/almothafar-maf/skills/commit/adea2425c94ced666bde355d33daf350740ececd))
+* carry a merged PR's Jira key into its release notes in sync-jira ([#11](https://github.com/almothafar-maf/skills/issues/11)) ([7dbf4e1](https://github.com/almothafar-maf/skills/commit/7dbf4e14c72aa304e524df5f45f63bf20b7a7588))
+* comment plain-English test steps when sync-jira moves to testing ([#14](https://github.com/almothafar-maf/skills/issues/14)) ([73af333](https://github.com/almothafar-maf/skills/commit/73af33390190688280e78b3350187fb9e4142fbf))
+* flag a closed, unassigned issue the user's merged PR closed in sync-jira ([adea242](https://github.com/almothafar-maf/skills/commit/adea2425c94ced666bde355d33daf350740ececd))
+* let a sync-jira config carry its repository's own rules ([adea242](https://github.com/almothafar-maf/skills/commit/adea2425c94ced666bde355d33daf350740ececd))
+* tag what the skills post so a search shows who uses them ([#17](https://github.com/almothafar-maf/skills/issues/17)) ([1a75169](https://github.com/almothafar-maf/skills/commit/1a75169488200eaed431f130befc6599b8b0acd1))
+
+
+### Bug Fixes
+
+* add code to a post-findings comment only when it shows the fix best ([#13](https://github.com/almothafar-maf/skills/issues/13)) ([941535b](https://github.com/almothafar-maf/skills/commit/941535bdaac238f0729441f9daff5c78abdfaf3f))
+* find PRs closed without merging that close a sync-jira ticket's issues ([adea242](https://github.com/almothafar-maf/skills/commit/adea2425c94ced666bde355d33daf350740ececd))
+
 ## [1.2.0](https://github.com/almothafar-maf/skills/compare/v1.1.0...v1.2.0) (2026-12-21)
 
 
