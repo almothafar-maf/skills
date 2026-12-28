@@ -287,4 +287,4 @@ A remote session, such as a Codespace, SSH or a cloud agent, opens the folder wh
 - Labels, numbers, alt texts and file names agree, and the folder holds one file per slot.
 - Every evidence box is ticked, ticked as `n/a`, or on the user's list.
 - The usage tag, `<!-- agent-skill pr-evidence -->`, is there once.
-- The description renders as meant: `gh api markdown -f mode=gfm -f context=<owner>/<repo> -F text=@<folder>/.body.md` returns a `<table role="table">` for each table, and an `<img …>` or `<video …>` for each uploaded slot.
+- The description renders as meant: `gh api markdown -f mode=gfm -f context=<owner>/<repo> -F text=@<folder>/.body.md` returns a `<table role="table">` for each table, and an `<img …>` or `<video …>` for each uploaded slot, and its text stays text: each `<…>` placeholder in prose, such as `<code>` or `<name>`, sits in a code span, in any section. A bare one is an HTML tag, and an unclosed `<code>` takes in everything after it, the evidence included, so the render shows no `<code>` holding a block such as `<li>`, `<p>` or `<table>`.
