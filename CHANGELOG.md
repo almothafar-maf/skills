@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.3.2](https://github.com/almothafar-maf/skills/compare/v1.3.1...v1.3.2) (2026-12-28)
+
+
+### Bug Fixes
+
+* catch a bare &lt;code&gt; placeholder that breaks a PR description ([#21](https://github.com/almothafar-maf/skills/issues/21)) ([7d7bf00](https://github.com/almothafar-maf/skills/commit/7d7bf00de64426055499f41ccc27997ad5e50e52))
+
 ## [1.3.1](https://github.com/almothafar-maf/skills/compare/v1.3.0...v1.3.1) (2026-12-23)
 
 
